@@ -79,7 +79,8 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     private Button sendBtn;
     private final java.util.List<Button> bottomButtons = new ArrayList<Button>();
 
-    private final android.text.SpannableStringBuilder buffer = new android.text.SpannableStringBuilder();
+    private final Object buffer = new Object(); // 渲染锁
+    private TermGrid termGrid = new TermGrid(120, 40);
     // 原始终端流（含 ANSI），供手机网页 xterm.js 完整渲染 p10k 颜色/图标
     private final StringBuilder rawBuffer = new StringBuilder();
     private final Object rawLock = new Object();
@@ -136,6 +137,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
         ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
         ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
+        termGrid = new TermGrid(ptyCols, ptyRows);
         setContentView(buildLayout());
         applySettings();
         LanRemote.start(this);
@@ -184,7 +186,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         }));
         top.addView(smallBtn("清屏", new View.OnClickListener() {
             @Override public void onClick(View v) {
-                synchronized (buffer) { buffer.clear(); }
+                synchronized (buffer) { termGrid.clearAll(); }
                 appendRaw("\u001B[2J\u001B[H");
                 terminalVersion++;
                 terminalView.setText("");
@@ -649,6 +651,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
         ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
         ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
+        termGrid = new TermGrid(ptyCols, ptyRows);
         if (terminalView != null) {
             if (settings.autoFit && ptyCols > 0) {
                 int w = getResources().getDisplayMetrics().widthPixels;
@@ -703,7 +706,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
 
     // ---- LanRemote.TerminalBridge：手机网页同步 ----
     @Override public String terminalText() {
-        synchronized (buffer) { return buffer.toString(); }
+        synchronized (buffer) { return termGrid.plainText(); }
     }
     @Override public long terminalVersion() { return terminalVersion; }
     @Override public String statusText() { return statusTextStr; }
@@ -805,8 +808,9 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         ptyCols = cols;
         getSharedPreferences("tvssh", MODE_PRIVATE).edit()
                 .putInt("pty_cols", cols).putInt("pty_rows", rows).apply();
+        synchronized (buffer) { termGrid.resize(cols, rows); }
         ui.post(new Runnable() {
-            @Override public void run() { applySettings(); }
+            @Override public void run() { applySettings(); renderTerminal(); }
         });
         ptyRows = rows;
         io.execute(new Runnable() {
@@ -822,229 +826,9 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     /** 去掉 ANSI 颜色/光标控制序列，处理退格与回车覆写（进度条）。 */
     private void appendTerminal(String text) {
         synchronized (buffer) {
-            appendTerminalLocked(text);
+            termGrid.feed(text);
         }
         terminalVersion++;
-    }
-
-
-    /** 把同色字符段写入 buffer 并挂颜色 Span。 */
-    private void flushRun() {
-        if (runBuf.length() == 0) return;
-        int start = buffer.length();
-        buffer.append(runBuf);
-        int end = buffer.length();
-        runBuf.setLength(0);
-        if (sgrFg != -1) {
-            buffer.setSpan(new android.text.style.ForegroundColorSpan(sgrFg),
-                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        if (sgrBg != -1) {
-            buffer.setSpan(new android.text.style.BackgroundColorSpan(sgrBg),
-                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-        if (sgrBold) {
-            buffer.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
-                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        }
-    }
-
-    private void applySgr(String ps) {
-        if (ps.length() == 0) ps = "0";
-        String[] parts = ps.split(";");
-        for (int i = 0; i < parts.length; i++) {
-            int code;
-            try { code = parts[i].length() == 0 ? 0 : Integer.parseInt(parts[i]); }
-            catch (NumberFormatException e) { continue; }
-            if (code == 0) { sgrFg = -1; sgrBg = -1; sgrBold = false; }
-            else if (code == 1) sgrBold = true;
-            else if (code == 22) sgrBold = false;
-            else if (code >= 30 && code <= 37) sgrFg = ANSI16[code - 30];
-            else if (code == 39) sgrFg = -1;
-            else if (code >= 40 && code <= 47) sgrBg = ANSI16[code - 40];
-            else if (code == 49) sgrBg = -1;
-            else if (code >= 90 && code <= 97) sgrFg = ANSI16[code - 90 + 8];
-            else if (code >= 100 && code <= 107) sgrBg = ANSI16[code - 100 + 8];
-            else if ((code == 38 || code == 48) && i + 1 < parts.length) {
-                boolean fg = code == 38;
-                int mode = parseIntSafe(parts[i + 1]);
-                if (mode == 5 && i + 2 < parts.length) {
-                    int n = parseIntSafe(parts[i + 2]);
-                    if (fg) sgrFg = xterm256(n); else sgrBg = xterm256(n);
-                    i += 2;
-                } else if (mode == 2 && i + 4 < parts.length) {
-                    int r = parseIntSafe(parts[i + 2]);
-                    int g = parseIntSafe(parts[i + 3]);
-                    int b = parseIntSafe(parts[i + 4]);
-                    int col = 0xFF000000 | (r << 16) | (g << 8) | b;
-                    if (fg) sgrFg = col; else sgrBg = col;
-                    i += 4;
-                }
-            }
-        }
-    }
-
-    private int parseIntSafe(String s) {
-        try { return Integer.parseInt(s); } catch (Exception e) { return 0; }
-    }
-
-    private int xterm256(int n) {
-        if (n < 16) return ANSI16[Math.max(0, n)];
-        if (n >= 232) {
-            int v = 8 + (n - 232) * 10;
-            return 0xFF000000 | (v << 16) | (v << 8) | v;
-        }
-        n -= 16;
-        int r = n / 36, g = (n % 36) / 6, b = n % 6;
-        r = r == 0 ? 0 : 55 + r * 40;
-        g = g == 0 ? 0 : 55 + g * 40;
-        b = b == 0 ? 0 : 55 + b * 40;
-        return 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-
-    private void appendTerminalLocked(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            switch (ansiState) {
-                case 1: // ESC 之后
-                    if (c == '[') { ansiState = 2; csiParams.setLength(0); }
-                    else if (c == ']') ansiState = 3;              // OSC
-                    else if (c == 'P' || c == '_' || c == '^' || c == 'X') ansiState = 5; // DCS/APC/PM/SOS
-                    else if (c == '(' || c == ')' || c == '*' || c == '+') ansiState = 7; // 字符集
-                    else ansiState = 0;                            // ESC =、ESC > 等单字符序列
-                    break;
-                case 2: // CSI：参数/中间字节，直到 final byte 0x40-0x7E
-                    if (c >= 0x40 && c <= 0x7E) {
-                        if (c == 'J') { // 清屏：同步清掉电视 buffer
-                            String ps = csiParams.toString();
-                            if (ps.equals("2") || ps.equals("3")) {
-                                runBuf.setLength(0);
-                                buffer.clear();
-                            }
-                        } else if (c == 'm') { // SGR 颜色
-                            flushRun();
-                            applySgr(csiParams.toString());
-                        } else if (c == 'K') { // 擦除当前行（TUI 重绘 eraseLines）
-                            flushRun();
-                            int idx = buffer.toString().lastIndexOf("\n");
-                            buffer.delete(idx + 1, buffer.length());
-                        } else if (c == 'h' || c == 'l') { // 私有模式：备用屏幕等
-                            String ps = csiParams.toString();
-                            if (ps.contains("1049") || ps.contains("1047")
-                                    || ps.equals("?47")) {
-                                // vim/top/htop/less/tmux 全屏程序进出备用屏幕：清屏重绘
-                                flushRun();
-                                buffer.clear();
-                                altScreen = c == 'h';
-                            }
-                        } else if (c == 'H' || c == 'f') { // 光标定位
-                            if (altScreen) {
-                                String ps = csiParams.toString();
-                                if (ps.isEmpty() || ps.equals("1;1") || ps.equals("0;0")) {
-                                    flushRun();
-                                    buffer.clear();
-                                }
-                            }
-                        } else if (c == 'C') { // 光标右移：补空格
-                            int n = parseIntSafe(csiParams.toString());
-                            for (int k = 0; k < Math.max(1, n); k++) runBuf.append(' ');
-                        } else if (c == 'D') { // 光标左移：删字符
-                            flushRun();
-                            int n = Math.max(1, parseIntSafe(csiParams.toString()));
-                            int del = Math.min(n, buffer.length());
-                            if (del > 0) buffer.delete(buffer.length() - del, buffer.length());
-                        } else if (c == 'G') { // 光标到列：补齐/截断当前行
-                            flushRun();
-                            int col = Math.max(1, parseIntSafe(csiParams.toString()));
-                            String cur = buffer.toString();
-                            int lineStart = cur.lastIndexOf("\n") + 1;
-                            int lineLen = cur.length() - lineStart;
-                            if (lineLen < col - 1) {
-                                for (int k = lineLen; k < col - 1; k++) runBuf.append(' ');
-                            } else if (lineLen > col - 1) {
-                                buffer.delete(lineStart + col - 1, buffer.length());
-                            }
-                        } else if (c == 'P' || c == 'X') { // 删除/擦除字符
-                            flushRun();
-                            int n = Math.max(1, parseIntSafe(csiParams.toString()));
-                            int del = Math.min(n, buffer.length());
-                            if (del > 0) buffer.delete(buffer.length() - del, buffer.length());
-                            if (c == 'X') {
-                                for (int k = 0; k < n; k++) runBuf.append(' ');
-                            }
-                        } else if (c == 'L') { // 插入行
-                            runBuf.append('\n');
-                        } else if (c == 'A') { // 光标上移 n 行：截掉最后 n 行等待重写
-                            flushRun();
-                            int n = parseIntSafe(csiParams.toString());
-                            if (n <= 0) n = 1;
-                            for (int k = 0; k < n; k++) {
-                                String cur = buffer.toString();
-                                int end = cur.endsWith("\n") ? cur.length() - 1 : cur.length();
-                                int idx = cur.lastIndexOf("\n", Math.max(0, end - 1));
-                                buffer.delete(idx + 1, buffer.length());
-                                if (idx < 0) break;
-                            }
-                        }
-                        ansiState = 0;
-                    } else {
-                        if (csiParams.length() < 32) csiParams.append(c);
-                    }
-                    break;
-                case 3: // OSC，直到 BEL 或 ESC\
-                    if (c == '\u0007') ansiState = 0;
-                    else if (c == '\u001B') ansiState = 4;
-                    break;
-                case 4:
-                    ansiState = 0;
-                    break;
-                case 5: // DCS/APC 等字符串，直到 ESC\ 或 BEL
-                    if (c == '\u0007') ansiState = 0;
-                    else if (c == '\u001B') ansiState = 6;
-                    break;
-                case 6:
-                    ansiState = 0;
-                    break;
-                case 7: // 字符集选择，吃掉一个字符
-                    ansiState = 0;
-                    break;
-                default:
-                    if (c == '\u001B') {
-                        ansiState = 1;
-                    } else if (c == '\u0007') {
-                        // 响铃，忽略
-                    } else if (c == '\b' || c == '\u007F') {
-                        if (runBuf.length() > 0) {
-                            runBuf.deleteCharAt(runBuf.length() - 1);
-                        } else {
-                            int len = buffer.length();
-                            if (len > 0 && buffer.charAt(len - 1) != '\n') {
-                                buffer.delete(len - 1, len);
-                            }
-                        }
-                    } else if (c == '\r') {
-                        // 不能立刻删行：输出行尾是 \r\n，立刻删会把整行输出抹掉（v1.3.0 电视空白的根因）
-                        pendingCr = true;
-                    } else if (c == '\n') {
-                        pendingCr = false;
-                        runBuf.append('\n');
-                    } else {
-                        if (pendingCr) {
-                            // \r 后跟可打印字符 = 覆写当前行（ZLE 重绘、进度条）
-                            runBuf.setLength(0);
-                            int idx = buffer.toString().lastIndexOf("\n");
-                            buffer.delete(idx + 1, buffer.length());
-                            pendingCr = false;
-                        }
-                        runBuf.append(c);
-                    }
-            }
-        }
-        flushRun();
-        if (buffer.length() > 150000) {
-            int cut = buffer.toString().indexOf("\n", 50000);
-            if (cut > 0) buffer.delete(0, cut + 1);
-        }
         scheduleRender();
         refreshStatusThrottled();
         if (autoScroll) scrollToBottom();
@@ -1075,13 +859,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         if (terminalView == null) return;
         android.text.SpannableStringBuilder out;
         synchronized (buffer) {
-            out = new android.text.SpannableStringBuilder(buffer);
-        }
-        int start = out.length();
-        out.append("\u00A0");
-        if (cursorOn) {
-            out.setSpan(new android.text.style.BackgroundColorSpan(0xFFFFFFFF),
-                    start, start + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            out = termGrid.render(cursorOn);
         }
         int scrollY = terminalScroll == null ? 0 : terminalScroll.getScrollY();
         terminalView.setText(out, android.widget.TextView.BufferType.SPANNABLE);
