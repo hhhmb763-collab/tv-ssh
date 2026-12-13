@@ -14,7 +14,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Google Material Design 3（MD3）深色配色与组件规范实现：
+ * Miuix（HyperOS）深色配色与组件规范实现：
  * 官方 baseline dark color scheme 色板、MD3 形状（按钮全圆角 / 卡片 16dp /
  * 输入框 4dp）、Filled / Filled Tonal / Outlined 按钮、Assist Chip、
  * Outlined Text Field。纯原生 View 手工实现，不引入 Material Components
@@ -22,25 +22,25 @@ import android.widget.TextView;
  * 焦点态用 MD3 focus indicator（primary 色 3dp 描边）适配遥控器。
  */
 final class Ui {
-    // ---- MD3 baseline dark scheme 色板 ----
-    static final int BG = Color.parseColor("#141218");                    // surface
-    static final int SURFACE = Color.parseColor("#211F26");               // surfaceContainer
-    static final int SURFACE_HIGH = Color.parseColor("#2B2930");          // surfaceContainerHigh
-    static final int SURFACE_FOCUSED = Color.parseColor("#4F378B");       // primaryContainer
-    static final int PRIMARY = Color.parseColor("#D0BCFF");               // primary
-    static final int ON_PRIMARY = Color.parseColor("#381E72");            // onPrimary
-    static final int PRIMARY_CONTAINER = Color.parseColor("#4F378B");     // primaryContainer
-    static final int ON_PRIMARY_CONTAINER = Color.parseColor("#EADDFF");  // onPrimaryContainer
-    static final int SECONDARY_CONTAINER = Color.parseColor("#4A4458");   // secondaryContainer
-    static final int ON_SECONDARY_CONTAINER = Color.parseColor("#E8DEF8");
+    // ---- Miuix dark 色板（纯黑底/深灰卡片/HyperOS 蓝） ----
+    static final int BG = Color.parseColor("#000000");                    // surface
+    static final int SURFACE = Color.parseColor("#1C1C1E");               // surfaceContainer
+    static final int SURFACE_HIGH = Color.parseColor("#2C2C2E");          // surfaceContainerHigh
+    static final int SURFACE_FOCUSED = Color.parseColor("#0A3D91");       // primaryContainer
+    static final int PRIMARY = Color.parseColor("#3482FF");               // primary
+    static final int ON_PRIMARY = Color.parseColor("#FFFFFF");            // onPrimary
+    static final int PRIMARY_CONTAINER = Color.parseColor("#0A3D91");     // primaryContainer
+    static final int ON_PRIMARY_CONTAINER = Color.parseColor("#D6E6FF");  // onPrimaryContainer
+    static final int SECONDARY_CONTAINER = Color.parseColor("#2C2C2E");   // secondaryContainer
+    static final int ON_SECONDARY_CONTAINER = Color.parseColor("#E8E8E8");
     static final int ACCENT = PRIMARY;
-    static final int GREEN = Color.parseColor("#A6D8A8");
-    static final int RED = Color.parseColor("#F2B8B5");                   // error
-    static final int ERROR_CONTAINER = Color.parseColor("#8C1D18");       // errorContainer
-    static final int TEXT = Color.parseColor("#E6E0E9");                  // onSurface
-    static final int MUTED = Color.parseColor("#CAC4D0");                 // onSurfaceVariant
-    static final int OUTLINE = Color.parseColor("#938F99");               // outline
-    static final int OUTLINE_VARIANT = Color.parseColor("#49454F");       // outlineVariant
+    static final int GREEN = Color.parseColor("#30D158");
+    static final int RED = Color.parseColor("#FF6961");                   // error
+    static final int ERROR_CONTAINER = Color.parseColor("#5F1D1D");       // errorContainer
+    static final int TEXT = Color.parseColor("#FFFFFF");                  // onSurface
+    static final int MUTED = Color.parseColor("#A6A6A6");                 // onSurfaceVariant
+    static final int OUTLINE = Color.parseColor("#48484A");               // outline
+    static final int OUTLINE_VARIANT = Color.parseColor("#2C2C2E");       // outlineVariant
 
     private Ui() {}
 
@@ -54,7 +54,7 @@ final class Ui {
     }
 
     /**
-     * MD3 状态层 + 焦点指示器：常态给定容器色，焦点时容器提亮并加
+     * Miuix 状态层 + 焦点指示器：常态给定容器色，焦点时容器提亮并加
      * primary 色 3dp 描边（电视遥控器隔几米也能看清），按下时再压暗。
      */
     static StateListDrawable focusBg(Context c, int normalColor, int focusedColor, int radiusDp) {
@@ -79,7 +79,7 @@ final class Ui {
         return s;
     }
 
-    /** MD3 Outlined 容器（chip / outlined button / 输入框）：透明底 + outline 描边。 */
+    /** Miuix 描边容器（chip / outlined button / 输入框）：透明底 + outline 描边。 */
     static StateListDrawable outlinedBg(Context c, int radiusDp) {
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(Color.TRANSPARENT);
@@ -158,7 +158,7 @@ final class Ui {
 
     static Button button(Context c, String label, int normal, int focused, int textColor) {
         Button b = baseButton(c, label, textColor);
-        // MD3 按钮形状：full corner radius（药丸形）
+        // Miuix 按钮形状：全圆角药丸形
         b.setBackground(focusBg(c, normal, focused, 28));
         return b;
     }
@@ -199,12 +199,12 @@ final class Ui {
 
         GradientDrawable normal = new GradientDrawable();
         normal.setColor(Color.TRANSPARENT);
-        normal.setCornerRadius(dp(c, 4));
+        normal.setCornerRadius(dp(c, 16));
         normal.setStroke(dp(c, 1), OUTLINE);
 
         GradientDrawable focused = new GradientDrawable();
         focused.setColor(SURFACE_HIGH);
-        focused.setCornerRadius(dp(c, 4));
+        focused.setCornerRadius(dp(c, 16));
         focused.setStroke(dp(c, 2), PRIMARY);
 
         StateListDrawable bg = new StateListDrawable();
@@ -227,5 +227,43 @@ final class Ui {
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h);
         p.setMargins(dp(c, l), dp(c, t), dp(c, r), dp(c, b));
         return p;
+    }
+
+    // ---- 模糊效果：Android 12（API 31）+ 使用系统模糊，低版本直接回退不使用 ----
+    static boolean blurSupported() {
+        return android.os.Build.VERSION.SDK_INT >= 31;
+    }
+
+    /** 弹窗背景模糊（毛玻璃）：API 31+ 开启窗口 blurBehind，低版本保持默认变暗。 */
+    static void blurDialog(android.app.AlertDialog dialog) {
+        if (!blurSupported() || dialog == null) return;
+        try {
+            android.view.Window w = dialog.getWindow();
+            if (w == null) return;
+            w.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+            android.view.WindowManager.LayoutParams lp = w.getAttributes();
+            try {
+                lp.getClass().getField("blurBehindRadius")
+                        .setInt(lp, dp(dialog.getContext(), 28));
+            } catch (Exception ignored2) {}
+            w.setAttributes(lp);
+            w.setBackgroundBlurRadius(dp(dialog.getContext(), 28));
+        } catch (Exception ignored) {}
+    }
+
+    static android.app.AlertDialog showBlur(android.app.AlertDialog.Builder b) {
+        android.app.AlertDialog d = b.show();
+        blurDialog(d);
+        return d;
+    }
+
+    /** 给装饰性背景 View 加 RenderEffect 模糊，API 31 以下不处理（回退原样）。 */
+    static void blurView(View v, float radiusDp) {
+        if (!blurSupported() || v == null) return;
+        try {
+            float r = dp(v.getContext(), (int) radiusDp);
+            v.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(
+                    r, r, android.graphics.Shader.TileMode.CLAMP));
+        } catch (Exception ignored) {}
     }
 }

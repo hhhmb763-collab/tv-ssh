@@ -174,11 +174,11 @@ final class Settings {
             }
         });
 
-        new AlertDialog.Builder(activity)
+        Ui.showBlur(new AlertDialog.Builder(activity)
                 .setTitle("显示设置")
                 .setView(scroll)
                 .setPositiveButton("完成", null)
-                .show();
+                );
         terminalOnlyCheck.requestFocus();
     }
 }

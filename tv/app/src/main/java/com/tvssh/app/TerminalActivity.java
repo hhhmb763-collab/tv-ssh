@@ -862,7 +862,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     @Override
     public void onBackPressed() {
         if (connected || connecting) {
-            new AlertDialog.Builder(this)
+            Ui.showBlur(new AlertDialog.Builder(this)
                     .setTitle("断开连接？")
                     .setMessage("当前 SSH 还连着，返回会断开。")
                     .setPositiveButton("断开并返回", new DialogInterface.OnClickListener() {
@@ -872,7 +872,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                         }
                     })
                     .setNegativeButton("继续使用", null)
-                    .show();
+                    );
         } else {
             super.onBackPressed();
         }
@@ -942,7 +942,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                 @Override public void run() {
                     boolean changed = message.contains("WARNING")
                             || message.contains("has changed");
-                    new AlertDialog.Builder(TerminalActivity.this)
+                    Ui.showBlur(new AlertDialog.Builder(TerminalActivity.this)
                             .setTitle(changed ? "⚠ 服务器指纹已变化" : "确认服务器指纹")
                             .setMessage(message + (changed
                                     ? "\n\n指纹和上次不一样，可能是服务器重装，也可能是中间人攻击。不确定就选「拒绝」。"
@@ -961,7 +961,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                                 }
                             })
                             .setCancelable(false)
-                            .show();
+                            );
                 }
             });
             try { latch.await(); } catch (InterruptedException e) { return false; }
@@ -1023,7 +1023,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                             })
                             .setCancelable(false)
                             .create();
-                    dialog.show();
+                    dialog.show(); Ui.blurDialog(dialog);
                     input.requestFocus();
                 }
             });

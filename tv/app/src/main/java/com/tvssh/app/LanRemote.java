@@ -338,7 +338,7 @@ final class LanRemote {
                 .setPositiveButton("换个链接", null)
                 .setNegativeButton("关闭", null)
                 .create();
-        dialog.show();
+        dialog.show(); Ui.blurDialog(dialog);
         // 「换个链接」不关闭弹窗，直接刷新二维码
         dialog.getButton(DialogInterface.BUTTON_POSITIVE)
                 .setOnClickListener(new View.OnClickListener() {
@@ -586,7 +586,7 @@ final class LanRemote {
             final boolean[] allowed = new boolean[]{false};
             activity.runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    new AlertDialog.Builder(activity)
+                    Ui.showBlur(new AlertDialog.Builder(activity)
                             .setTitle("手机请求连接")
                             .setMessage(device + "（" + fromIp + "）请求遥控这台电视。\n\n"
                                     + "允许后该手机可查看终端、发送命令、添加主机。"
@@ -604,7 +604,7 @@ final class LanRemote {
                                 }
                             })
                             .setCancelable(false)
-                            .show();
+                            );
                 }
             });
             boolean answered = latch.await(30, TimeUnit.SECONDS);

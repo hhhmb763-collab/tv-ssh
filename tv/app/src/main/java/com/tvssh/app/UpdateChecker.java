@@ -73,7 +73,7 @@ public class UpdateChecker {
                     if (compareVersion(latest, current) > 0 && assetUrl != null && assetUrl.length() > 0) {
                         act.runOnUiThread(new Runnable() {
                             @Override public void run() {
-                                new AlertDialog.Builder(act)
+                                Ui.showBlur(new AlertDialog.Builder(act)
                                         .setTitle("发现新版本 v" + fLatest)
                                         .setMessage(fBody.length() > 0 ? fBody : "有新版本可用，是否下载更新？")
                                         .setPositiveButton("下载更新", new DialogInterface.OnClickListener() {
@@ -82,7 +82,7 @@ public class UpdateChecker {
                                             }
                                         })
                                         .setNegativeButton("以后再说", null)
-                                        .show();
+                                        );
                             }
                         });
                     } else if (manual) {

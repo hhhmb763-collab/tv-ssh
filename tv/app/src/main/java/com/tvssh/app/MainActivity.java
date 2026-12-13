@@ -144,7 +144,7 @@ if (hosts.isEmpty()) {
 LinearLayout empty = new LinearLayout(this);
 empty.setOrientation(LinearLayout.VERTICAL);
 empty.setGravity(Gravity.CENTER);
-empty.setBackground(Ui.panelBg(this, Ui.SURFACE, 16));
+empty.setBackground(Ui.panelBg(this, Ui.SURFACE, 24));
 empty.setPadding(Ui.dp(this, 32), Ui.dp(this, 48), Ui.dp(this, 32), Ui.dp(this, 48));
 TextView t1 = Ui.text(this, "还没有主机", 26, Ui.TEXT, true);
 t1.setGravity(Gravity.CENTER);
@@ -223,7 +223,7 @@ startActivity(i);
 }
 
 private void confirmDelete(final HostStore.Host host) {
-new AlertDialog.Builder(this)
+Ui.showBlur(new AlertDialog.Builder(this)
 .setTitle("删除主机？")
 .setMessage("确定删除「" + host.displayName() + "」（" + host.summary() + "）吗？\n保存的密码/私钥会一并删除。")
 .setPositiveButton("删除", new DialogInterface.OnClickListener() {
@@ -234,11 +234,11 @@ renderHosts();
 }
 })
 .setNegativeButton("取消", null)
-.show();
+);
 }
 
 private void showHelp() {
-new AlertDialog.Builder(this)
+Ui.showBlur(new AlertDialog.Builder(this)
 .setTitle("使用说明")
 .setMessage(
 "\n"
@@ -257,6 +257,6 @@ new AlertDialog.Builder(this)
 + "· 纯 Java 实现（开源 JSch），arm32 / arm64 电视都能装\n"
 + "· 适合执行命令看输出；vim / top 等全屏程序显示不完整，可用 Ctrl+C 退出")
 .setPositiveButton("知道了", null)
-.show();
+);
 }
 }

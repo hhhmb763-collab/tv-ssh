@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
         // 状态卡片（MD3 filled card）
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setBackground(Ui.panelBg(this, Ui.SURFACE, 16));
+        statusCard.setBackground(Ui.panelBg(this, Ui.SURFACE, 24));
         statusCard.setPadding(Ui.dp(this, 18), Ui.dp(this, 16),
                 Ui.dp(this, 18), Ui.dp(this, 16));
         statusView = Ui.text(this, "正在搜索局域网电视…", 16, Ui.TEXT, false);
