@@ -24,6 +24,7 @@ final class Settings {
     boolean showQuickKeys;
     boolean showCommonCmds;
     boolean terminalOnly; // 纯终端显示：只看输出，隐藏顶栏/快捷键/命令/输入框
+    boolean autoFit;      // 字号自动铺满屏幕宽度
 
     private Settings() {}
 
@@ -35,6 +36,7 @@ final class Settings {
         s.showQuickKeys = p.getBoolean("showQuickKeys", true);
         s.showCommonCmds = p.getBoolean("showCommonCmds", true);
         s.terminalOnly = p.getBoolean("terminalOnly", false);
+        s.autoFit = p.getBoolean("autoFit", true);
         return s;
     }
 
@@ -45,6 +47,7 @@ final class Settings {
                 .putBoolean("showQuickKeys", showQuickKeys)
                 .putBoolean("showCommonCmds", showCommonCmds)
                 .putBoolean("terminalOnly", terminalOnly)
+                .putBoolean("autoFit", autoFit)
                 .apply();
     }
 
@@ -173,6 +176,22 @@ final class Settings {
                 apply.run();
             }
         });
+
+        final CheckBox autoFitCheck = new CheckBox(activity);
+        autoFitCheck.setText("终端字号自动铺满屏幕（按列数缩放）");
+        autoFitCheck.setTextSize(18);
+        autoFitCheck.setTextColor(Ui.TEXT);
+        autoFitCheck.setChecked(s.autoFit);
+        autoFitCheck.setFocusable(true);
+        autoFitCheck.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                s.autoFit = autoFitCheck.isChecked();
+                apply.run();
+            }
+        });
+        box.addView(autoFitCheck, Ui.lpMargins(activity,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 20, 0, 0));
 
         android.widget.Button trustedBtn = Ui.button(activity,
                 "信任设备（" + LanRemote.trustedCount() + "）· 查看 / 取消信任");

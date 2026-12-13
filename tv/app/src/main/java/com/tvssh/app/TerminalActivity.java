@@ -648,7 +648,16 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
         ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
         ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
-        if (terminalView != null) terminalView.setTextSize(settings.terminalFontSp);
+        if (terminalView != null) {
+            if (settings.autoFit && ptyCols > 0) {
+                int w = getResources().getDisplayMetrics().widthPixels;
+                float px = w / (ptyCols * 0.62f);
+                float sp = px / getResources().getDisplayMetrics().scaledDensity;
+                terminalView.setTextSize(Math.max(12f, Math.min(56f, sp)));
+            } else {
+                terminalView.setTextSize(settings.terminalFontSp);
+            }
+        }
         boolean only = settings.terminalOnly;
         if (topBarView != null) {
             topBarView.setVisibility(only ? View.GONE : View.VISIBLE);
@@ -795,6 +804,9 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         ptyCols = cols;
         getSharedPreferences("tvssh", MODE_PRIVATE).edit()
                 .putInt("pty_cols", cols).putInt("pty_rows", rows).apply();
+        ui.post(new Runnable() {
+            @Override public void run() { applySettings(); }
+        });
         ptyRows = rows;
         io.execute(new Runnable() {
             @Override public void run() {
