@@ -99,6 +99,14 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     // SGR 颜色状态（电视终端彩色显示，Termux 默认 16 色）
     private int sgrFg = -1, sgrBg = -1;
     private boolean sgrBold = false;
+    private boolean cursorOn = true;
+    private final Runnable cursorBlink = new Runnable() {
+        @Override public void run() {
+            cursorOn = !cursorOn;
+            renderTerminal();
+            ui.postDelayed(this, 530);
+        }
+    };
     private final StringBuilder runBuf = new StringBuilder();
     private static final int[] ANSI16 = {
             0xFF000000, 0xFFCD0000, 0xFF00CD00, 0xFFCDCD00,
@@ -947,9 +955,26 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
             int cut = buffer.toString().indexOf("\n", 100000);
             if (cut > 0) buffer.delete(0, cut + 1);
         }
-        terminalView.setText(new android.text.SpannableStringBuilder(buffer), android.widget.TextView.BufferType.SPANNABLE);
+        renderTerminal();
         refreshStatusThrottled();
         if (autoScroll) scrollToBottom();
+    }
+
+
+    /** 渲染终端文本 + 末尾白色闪烁块光标（与手机 xterm 一致）。 */
+    private void renderTerminal() {
+        if (terminalView == null) return;
+        android.text.SpannableStringBuilder out;
+        synchronized (buffer) {
+            out = new android.text.SpannableStringBuilder(buffer);
+        }
+        int start = out.length();
+        out.append("\u00A0");
+        if (cursorOn) {
+            out.setSpan(new android.text.style.BackgroundColorSpan(0xFFFFFFFF),
+                    start, start + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        terminalView.setText(out, android.widget.TextView.BufferType.SPANNABLE);
     }
 
     private void scrollToBottom() {
@@ -980,8 +1005,20 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         }
     }
 
-    @Override
-    protected void onDestroy() {
+    @Override protected void onResume() {
+        super.onResume();
+        ui.removeCallbacks(cursorBlink);
+        cursorOn = true;
+        renderTerminal();
+        ui.postDelayed(cursorBlink, 530);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        ui.removeCallbacks(cursorBlink);
+    }
+
+    @Override protected void onDestroy() {
         LanRemote.clearBridge(this);
         super.onDestroy();
         try { if (channel != null) channel.disconnect(); } catch (Exception ignored) {}
