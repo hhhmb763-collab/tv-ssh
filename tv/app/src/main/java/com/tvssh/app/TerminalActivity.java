@@ -79,7 +79,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     private Button sendBtn;
     private final java.util.List<Button> bottomButtons = new ArrayList<Button>();
 
-    private final StringBuilder buffer = new StringBuilder();
+    private final android.text.SpannableStringBuilder buffer = new android.text.SpannableStringBuilder();
     // 原始终端流（含 ANSI），供手机网页 xterm.js 完整渲染 p10k 颜色/图标
     private final StringBuilder rawBuffer = new StringBuilder();
     private final Object rawLock = new Object();
@@ -96,6 +96,15 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     private int ansiState = 0;
     private boolean pendingCr = false; // \r 后等下一个字符：\n=正常换行，其它=覆写当前行
     private final StringBuilder csiParams = new StringBuilder();
+    // SGR 颜色状态（电视终端彩色显示，Termux 默认 16 色）
+    private int sgrFg = -1, sgrBg = -1;
+    private boolean sgrBold = false;
+    private final StringBuilder runBuf = new StringBuilder();
+    private static final int[] ANSI16 = {
+            0xFF000000, 0xFFCD0000, 0xFF00CD00, 0xFFCDCD00,
+            0xFF6495ED, 0xFFCD00CD, 0xFF00CDCD, 0xFFE5E5E5,
+            0xFF7F7F7F, 0xFFFF0000, 0xFF00FF00, 0xFFFFFF00,
+            0xFF5C5CFF, 0xFFFF00FF, 0xFF00FFFF, 0xFFFFFFFF};
 
     private final List<String> history = new ArrayList<String>();
     private int historyIndex = -1;
@@ -161,7 +170,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         }));
         top.addView(smallBtn("清屏", new View.OnClickListener() {
             @Override public void onClick(View v) {
-                synchronized (buffer) { buffer.setLength(0); }
+                synchronized (buffer) { buffer.clear(); }
                 appendRaw("\u001B[2J\u001B[H");
                 terminalVersion++;
                 terminalView.setText("");
@@ -775,6 +784,81 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         terminalVersion++;
     }
 
+
+    /** 把同色字符段写入 buffer 并挂颜色 Span。 */
+    private void flushRun() {
+        if (runBuf.length() == 0) return;
+        int start = buffer.length();
+        buffer.append(runBuf);
+        int end = buffer.length();
+        runBuf.setLength(0);
+        if (sgrFg != -1) {
+            buffer.setSpan(new android.text.style.ForegroundColorSpan(sgrFg),
+                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (sgrBg != -1) {
+            buffer.setSpan(new android.text.style.BackgroundColorSpan(sgrBg),
+                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        if (sgrBold) {
+            buffer.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                    start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+    }
+
+    private void applySgr(String ps) {
+        if (ps.length() == 0) ps = "0";
+        String[] parts = ps.split(";");
+        for (int i = 0; i < parts.length; i++) {
+            int code;
+            try { code = parts[i].length() == 0 ? 0 : Integer.parseInt(parts[i]); }
+            catch (NumberFormatException e) { continue; }
+            if (code == 0) { sgrFg = -1; sgrBg = -1; sgrBold = false; }
+            else if (code == 1) sgrBold = true;
+            else if (code == 22) sgrBold = false;
+            else if (code >= 30 && code <= 37) sgrFg = ANSI16[code - 30];
+            else if (code == 39) sgrFg = -1;
+            else if (code >= 40 && code <= 47) sgrBg = ANSI16[code - 40];
+            else if (code == 49) sgrBg = -1;
+            else if (code >= 90 && code <= 97) sgrFg = ANSI16[code - 90 + 8];
+            else if (code >= 100 && code <= 107) sgrBg = ANSI16[code - 100 + 8];
+            else if ((code == 38 || code == 48) && i + 1 < parts.length) {
+                boolean fg = code == 38;
+                int mode = parseIntSafe(parts[i + 1]);
+                if (mode == 5 && i + 2 < parts.length) {
+                    int n = parseIntSafe(parts[i + 2]);
+                    if (fg) sgrFg = xterm256(n); else sgrBg = xterm256(n);
+                    i += 2;
+                } else if (mode == 2 && i + 4 < parts.length) {
+                    int r = parseIntSafe(parts[i + 2]);
+                    int g = parseIntSafe(parts[i + 3]);
+                    int b = parseIntSafe(parts[i + 4]);
+                    int col = 0xFF000000 | (r << 16) | (g << 8) | b;
+                    if (fg) sgrFg = col; else sgrBg = col;
+                    i += 4;
+                }
+            }
+        }
+    }
+
+    private int parseIntSafe(String s) {
+        try { return Integer.parseInt(s); } catch (Exception e) { return 0; }
+    }
+
+    private int xterm256(int n) {
+        if (n < 16) return ANSI16[Math.max(0, n)];
+        if (n >= 232) {
+            int v = 8 + (n - 232) * 10;
+            return 0xFF000000 | (v << 16) | (v << 8) | v;
+        }
+        n -= 16;
+        int r = n / 36, g = (n % 36) / 6, b = n % 6;
+        r = r == 0 ? 0 : 55 + r * 40;
+        g = g == 0 ? 0 : 55 + g * 40;
+        b = b == 0 ? 0 : 55 + b * 40;
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
     private void appendTerminalLocked(String text) {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -790,7 +874,19 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                     if (c >= 0x40 && c <= 0x7E) {
                         if (c == 'J') { // 清屏：同步清掉电视 buffer
                             String ps = csiParams.toString();
-                            if (ps.equals("2") || ps.equals("3")) buffer.setLength(0);
+                            if (ps.equals("2") || ps.equals("3")) {
+                                runBuf.setLength(0);
+                                buffer.clear();
+                            }
+                        } else if (c == 'm') { // SGR 颜色
+                            flushRun();
+                            applySgr(csiParams.toString());
+                        } else if (c == 'K') { // 擦除行尾：覆写场景下清当前行
+                            if (pendingCr) {
+                                runBuf.setLength(0);
+                                int idx = buffer.toString().lastIndexOf("\n");
+                                buffer.delete(idx + 1, buffer.length());
+                            }
                         }
                         ansiState = 0;
                     } else {
@@ -820,32 +916,38 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                     } else if (c == '\u0007') {
                         // 响铃，忽略
                     } else if (c == '\b' || c == '\u007F') {
-                        int len = buffer.length();
-                        if (len > 0 && buffer.charAt(len - 1) != '\n') {
-                            buffer.deleteCharAt(len - 1);
+                        if (runBuf.length() > 0) {
+                            runBuf.deleteCharAt(runBuf.length() - 1);
+                        } else {
+                            int len = buffer.length();
+                            if (len > 0 && buffer.charAt(len - 1) != '\n') {
+                                buffer.delete(len - 1, len);
+                            }
                         }
                     } else if (c == '\r') {
                         // 不能立刻删行：输出行尾是 \r\n，立刻删会把整行输出抹掉（v1.3.0 电视空白的根因）
                         pendingCr = true;
                     } else if (c == '\n') {
                         pendingCr = false;
-                        buffer.append('\n');
+                        runBuf.append('\n');
                     } else {
                         if (pendingCr) {
                             // \r 后跟可打印字符 = 覆写当前行（ZLE 重绘、进度条）
-                            int idx = buffer.lastIndexOf("\n");
-                            buffer.setLength(idx + 1);
+                            runBuf.setLength(0);
+                            int idx = buffer.toString().lastIndexOf("\n");
+                            buffer.delete(idx + 1, buffer.length());
                             pendingCr = false;
                         }
-                        buffer.append(c);
+                        runBuf.append(c);
                     }
             }
         }
+        flushRun();
         if (buffer.length() > 300000) {
-            int cut = buffer.indexOf("\n", 100000);
+            int cut = buffer.toString().indexOf("\n", 100000);
             if (cut > 0) buffer.delete(0, cut + 1);
         }
-        terminalView.setText(buffer.toString());
+        terminalView.setText(new android.text.SpannableStringBuilder(buffer), android.widget.TextView.BufferType.SPANNABLE);
         refreshStatusThrottled();
         if (autoScroll) scrollToBottom();
     }
