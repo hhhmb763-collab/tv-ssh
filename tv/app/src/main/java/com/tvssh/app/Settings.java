@@ -178,7 +178,7 @@ final class Settings {
         });
 
         final CheckBox autoFitCheck = new CheckBox(activity);
-        autoFitCheck.setText("电视终端自适应全屏（关=手动字号，与手机分开）");
+        autoFitCheck.setText("自适应显示（列数/行数按电视屏幕，字号独立调）");
         autoFitCheck.setTextSize(18);
         autoFitCheck.setTextColor(Ui.TEXT);
         autoFitCheck.setChecked(s.autoFit);

@@ -648,25 +648,43 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     /** 应用显示设置：终端字号、底部大小、快捷行显隐，实时生效。 */
     private void applySettings() {
         settings = Settings.load(this);
-        // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
-        ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
-        ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
-        termGrid = new TermGrid(ptyCols, ptyRows);
         if (terminalView != null) {
-            if (settings.autoFit && ptyCols > 0) {
-                // 按字体实际字符宽度缩放，横向铺满电视屏幕
+            // 字号由电视设置决定，不随屏幕缩放
+            terminalView.setTextSize(settings.terminalFontSp);
+            if (settings.autoFit) {
+                // 自适应显示：按电视屏幕和当前字号算列数/行数，终端铺满屏幕
                 android.graphics.Paint paint = new android.graphics.Paint();
                 paint.setTypeface(Ui.terminalTypeface(this));
-                paint.setTextSize(100f);
-                float ratio = paint.measureText("M") / 100f;
-                if (ratio <= 0) ratio = 0.6f;
-                int w = getResources().getDisplayMetrics().widthPixels
-                        - Ui.dp(this, 6);
-                float px = w / (ptyCols * ratio);
-                float sp = px / getResources().getDisplayMetrics().scaledDensity;
-                terminalView.setTextSize(Math.max(10f, Math.min(72f, sp)));
-            } else {
-                terminalView.setTextSize(settings.terminalFontSp);
+                float px = settings.terminalFontSp
+                        * getResources().getDisplayMetrics().scaledDensity;
+                paint.setTextSize(px);
+                float charW = paint.measureText("M");
+                float lineH = paint.getFontMetrics().bottom
+                        - paint.getFontMetrics().top;
+                int w = getResources().getDisplayMetrics().widthPixels - Ui.dp(this, 6);
+                int h = getResources().getDisplayMetrics().heightPixels;
+                if (charW > 0 && lineH > 0) {
+                    int cols = Math.max(20, (int) (w / charW));
+                    int rows = Math.max(10, (int) (h / lineH));
+                    if (cols != ptyCols || rows != ptyRows) {
+                        ptyCols = cols;
+                        ptyRows = rows;
+                        synchronized (buffer) { termGrid.resize(cols, rows); }
+                        getSharedPreferences("tvssh", MODE_PRIVATE).edit()
+                                .putInt("pty_cols", cols).putInt("pty_rows", rows).apply();
+                        final int c = cols, r = rows;
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                try {
+                                    ChannelShell ch = channel;
+                                    if (ch != null && ch.isConnected()) {
+                                        ch.setPtySize(c, r, 0, 0);
+                                    }
+                                } catch (Exception ignored) {}
+                            }
+                        }).start();
+                    }
+                }
             }
         }
         boolean only = settings.terminalOnly;

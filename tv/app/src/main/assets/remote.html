@@ -573,7 +573,14 @@ function poll(){
       var prevMode = mode;
       mode = s.mode;
       hosts = s.hosts || [];
-      if(s.ptyCols && !window.lastSentCols) window.lastSentCols = s.ptyCols;
+      if(s.ptyCols && s.ptyCols !== term.cols){
+        var cw = document.getElementById('terminal').clientWidth || window.innerWidth;
+        var fs = Math.max(4, Math.min(30, cw / (s.ptyCols * 0.6)));
+        term.options.fontSize = fs;
+        try{ fit.fit(); }catch(e){}
+        term.resize(s.ptyCols, term.rows);
+      }
+      if(s.ptyCols) window.lastSentCols = s.ptyCols;
       $("statusLine").textContent = s.status || "";
       $("toolStatus").textContent = s.status || "";
       initTerm();
