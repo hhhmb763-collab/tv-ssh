@@ -281,6 +281,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 final boolean ok = TvClient.checkToken(tv);
+                if (ok) TvClient.registerTrust(MainActivity.this, tv);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (ok) {
@@ -364,6 +365,7 @@ public class MainActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 final boolean ok = TvClient.checkToken(tv);
+                if (ok) TvClient.registerTrust(MainActivity.this, tv);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (ok) {

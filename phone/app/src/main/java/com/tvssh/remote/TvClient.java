@@ -226,6 +226,36 @@ final class TvClient {
         }
     }
 
+    /** 扫码配对后登记为信任设备，换取专属令牌。子线程调用，失败返回原 tv。 */
+    static Tv registerTrust(Context context, Tv tv) {
+        try {
+            String device = Build.MANUFACTURER + " " + Build.MODEL;
+            String body = "t=" + URLEncoder.encode(tv.token, "UTF-8")
+                    + "&device=" + URLEncoder.encode(device, "UTF-8")
+                    + "&deviceId=" + URLEncoder.encode(deviceId(context), "UTF-8");
+            HttpURLConnection conn = (HttpURLConnection) new URL(
+                    tv.baseUrl() + "/api/trust/register").openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(10000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type",
+                    "application/x-www-form-urlencoded");
+            OutputStream out = conn.getOutputStream();
+            out.write(body.getBytes(StandardCharsets.UTF_8));
+            out.close();
+            if (conn.getResponseCode() != 200) return tv;
+            JSONObject o = new JSONObject(readAll(conn.getInputStream()));
+            String token = o.optString("token", "");
+            if (!token.isEmpty()) tv.token = token;
+            String id = o.optString("id", "");
+            if (!id.isEmpty()) tv.id = id;
+            String name = o.optString("name", "");
+            if (!name.isEmpty()) tv.name = name;
+        } catch (Exception ignored) {}
+        return tv;
+    }
+
     /** 校验已保存令牌是否仍有效，并刷新电视名称/身份。子线程调用。 */
     static boolean checkToken(Tv tv) {
         try {

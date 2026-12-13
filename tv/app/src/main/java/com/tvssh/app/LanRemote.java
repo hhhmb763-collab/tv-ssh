@@ -574,6 +574,32 @@ final class LanRemote {
             } else if ("GET".equals(method) && "/api/state".equals(path)) {
                 respond(out, 200, "application/json; charset=utf-8",
                         stateJson().getBytes(StandardCharsets.UTF_8));
+            } else if ("POST".equals(method) && "/api/trust/register".equals(path)) {
+                // 已通过扫码令牌认证的手机登记为信任设备，下发专属令牌
+                String deviceId = trim(params.get("deviceId"));
+                String device = trim(params.get("device")).isEmpty()
+                        ? "手机" : trim(params.get("device"));
+                String fromIp = socket.getInetAddress() == null ? ""
+                        : socket.getInetAddress().getHostAddress();
+                if (deviceId.isEmpty()) {
+                    respondJson(out, 400, false, "缺少设备 ID，请升级手机端");
+                } else {
+                    TrustedDevice exist = findTrusted(deviceId);
+                    if (exist != null) {
+                        respondPairOk(out, exist.token, true);
+                    } else {
+                        TrustedDevice d = new TrustedDevice();
+                        d.id = deviceId;
+                        d.name = device;
+                        d.token = newToken() + newToken();
+                        d.ip = fromIp;
+                        d.time = System.currentTimeMillis();
+                        java.util.List<TrustedDevice> list = loadTrusted();
+                        list.add(d);
+                        saveTrusted(list);
+                        respondPairOk(out, d.token, true);
+                    }
+                }
             } else if ("POST".equals(method) && "/api/send".equals(path)) {
                 TerminalBridge b = bridge;
                 String data = params.get("data");
@@ -690,12 +716,14 @@ final class LanRemote {
      */
     private static void handlePairRequest(OutputStream out, Map<String, String> params,
                                           Socket socket) throws Exception {
-        final String deviceId = trim(params.get("deviceId"));
+        String deviceIdRaw = trim(params.get("deviceId"));
         final String device = trim(params.get("device")).isEmpty()
                 ? "手机" : trim(params.get("device"));
         final String fromIp = socket.getInetAddress() == null ? ""
                 : socket.getInetAddress().getHostAddress();
 
+        final String deviceId = deviceIdRaw.isEmpty()
+                ? "legacy:" + device + "@" + fromIp : deviceIdRaw;
         // 已信任设备：直接下发其专属令牌，不再弹窗确认
         TrustedDevice trusted = findTrusted(deviceId);
         if (trusted != null) {
@@ -769,7 +797,7 @@ final class LanRemote {
                         answered ? "电视已拒绝配对" : "电视确认超时，请重试");
                 return;
             }
-            if (mode[0] == 2 && !deviceId.isEmpty()) {
+            if (mode[0] == 2) {
                 TrustedDevice d = new TrustedDevice();
                 d.id = deviceId;
                 d.name = device;
