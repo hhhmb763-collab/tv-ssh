@@ -36,14 +36,16 @@ final class HostStore {
         String privateKey = "";
         String passphrase = "";
         String startupCommand = "";
+        boolean hasKey = false;
+        boolean hasPassword = false;
 
         String displayName() {
             return name.trim().isEmpty() ? host : name.trim();
         }
 
         String summary() {
-            String auth = !privateKey.trim().isEmpty() ? "密钥登录"
-                    : (!password.isEmpty() ? "密码登录" : "连接时输入密码");
+            String auth = (!privateKey.trim().isEmpty() || hasKey) ? "密钥登录"
+                    : ((!password.isEmpty() || hasPassword) ? "密码登录" : "连接时输入密码");
             return user + "@" + host + ":" + port + "   ·   " + auth;
         }
     }
@@ -57,7 +59,10 @@ final class HostStore {
         return c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static List<Host> loadAll(Context c) {
+    static List<Host> loadAll(Context c) { return loadAll(c, true); }
+
+    /** withSecrets=false 时不解密密码/私钥（列表展示用，避免频繁解密）。 */
+    static List<Host> loadAll(Context c, boolean withSecrets) {
         List<Host> out = new ArrayList<Host>();
         try {
             String raw = prefs(c).getString(KEY_HOSTS, "[]");
@@ -70,10 +75,12 @@ final class HostStore {
                 h.host = o.optString("host", "");
                 h.port = o.optInt("port", 22);
                 h.user = o.optString("user", "");
-                h.password = decrypt(o.optString("password", ""));
-                h.privateKey = decrypt(o.optString("privateKey", ""));
-                h.passphrase = decrypt(o.optString("passphrase", ""));
+                h.password = withSecrets ? decrypt(o.optString("password", "")) : "";
+                h.privateKey = withSecrets ? decrypt(o.optString("privateKey", "")) : "";
+                h.passphrase = withSecrets ? decrypt(o.optString("passphrase", "")) : "";
                 h.startupCommand = o.optString("startupCommand", "");
+                h.hasKey = !o.optString("privateKey", "").isEmpty();
+                h.hasPassword = !o.optString("password", "").isEmpty();
                 out.add(h);
             }
         } catch (Exception ignored) {

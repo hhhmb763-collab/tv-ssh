@@ -187,6 +187,13 @@ final class LanRemote {
         return id;
     }
 
+    private static String appVersion() {
+        try {
+            return appContext.getPackageManager()
+                    .getPackageInfo(appContext.getPackageName(), 0).versionName;
+        } catch (Exception e) { return ""; }
+    }
+
     static String tvName() {
         String model = Build.MODEL == null ? "" : Build.MODEL.trim();
         return model.isEmpty() ? "电视 SSH" : "电视 SSH · " + model;
@@ -214,7 +221,7 @@ final class LanRemote {
                                 + ",\"name\":" + json(tvName())
                                 + ",\"ip\":" + json(ip == null ? "" : ip)
                                 + ",\"httpPort\":" + port
-                                + ",\"version\":\"1.3.0\"}";
+                                + ",\"version\":" + json(appVersion()) + "}";
                         byte[] data = reply.getBytes(StandardCharsets.UTF_8);
                         socket.send(new DatagramPacket(data, data.length,
                                 packet.getAddress(), packet.getPort()));
@@ -584,9 +591,10 @@ final class LanRemote {
                     : socket.getInetAddress().getHostAddress();
             final CountDownLatch latch = new CountDownLatch(1);
             final boolean[] allowed = new boolean[]{false};
+            final AlertDialog[] dialogRef = new AlertDialog[1];
             activity.runOnUiThread(new Runnable() {
                 @Override public void run() {
-                    Ui.showBlur(new AlertDialog.Builder(activity)
+                    dialogRef[0] = Ui.showBlur(new AlertDialog.Builder(activity)
                             .setTitle("手机请求连接")
                             .setMessage(device + "（" + fromIp + "）请求遥控这台电视。\n\n"
                                     + "允许后该手机可查看终端、发送命令、添加主机。"
@@ -608,6 +616,13 @@ final class LanRemote {
                 }
             });
             boolean answered = latch.await(30, TimeUnit.SECONDS);
+            if (!answered) {
+                activity.runOnUiThread(new Runnable() {
+                    @Override public void run() {
+                        if (dialogRef[0] != null) dialogRef[0].dismiss();
+                    }
+                });
+            }
             if (!answered || !allowed[0]) {
                 respondJson(out, 403, false,
                         answered ? "电视已拒绝配对" : "电视确认超时，请重试");
@@ -666,12 +681,9 @@ final class LanRemote {
         sb.append("\"hostName\":").append(json(b != null ? b.hostName() : "")).append(",");
         sb.append("\"connected\":").append(b != null && b.isConnected()).append(",");
         sb.append("\"seq\":").append(b != null ? b.terminalVersion() : 0).append(",");
-        String text = b != null ? b.terminalText() : "";
-        if (text.length() > 80000) text = text.substring(text.length() - 80000);
-        sb.append("\"text\":").append(json(text)).append(",");
         sb.append("\"hosts\":[");
         List<HostStore.Host> hosts = appContext != null
-                ? HostStore.loadAll(appContext) : new ArrayList<HostStore.Host>();
+                ? HostStore.loadAll(appContext, false) : new ArrayList<HostStore.Host>();
         for (int i = 0; i < hosts.size(); i++) {
             HostStore.Host h = hosts.get(i);
             if (i > 0) sb.append(",");

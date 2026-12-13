@@ -100,10 +100,12 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     private int sgrFg = -1, sgrBg = -1;
     private boolean sgrBold = false;
     private boolean cursorOn = true;
+    private long lastRenderAt = 0;
+    private boolean renderPending = false;
     private final Runnable cursorBlink = new Runnable() {
         @Override public void run() {
             cursorOn = !cursorOn;
-            renderTerminal();
+            if (autoScroll) renderTerminal(); // 用户上翻查看时不重渲染，避免跳回
             ui.postDelayed(this, 530);
         }
     };
@@ -951,15 +953,34 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
             }
         }
         flushRun();
-        if (buffer.length() > 300000) {
-            int cut = buffer.toString().indexOf("\n", 100000);
+        if (buffer.length() > 150000) {
+            int cut = buffer.toString().indexOf("\n", 50000);
             if (cut > 0) buffer.delete(0, cut + 1);
         }
-        renderTerminal();
+        scheduleRender();
         refreshStatusThrottled();
         if (autoScroll) scrollToBottom();
     }
 
+
+    /** 高频输出时合并渲染（最多约 20fps），避免大输出卡死电视。 */
+    private void scheduleRender() {
+        long now = System.currentTimeMillis();
+        if (now - lastRenderAt >= 50) {
+            lastRenderAt = now;
+            renderTerminal();
+        } else if (!renderPending) {
+            renderPending = true;
+            ui.postDelayed(new Runnable() {
+                @Override public void run() {
+                    renderPending = false;
+                    lastRenderAt = System.currentTimeMillis();
+                    renderTerminal();
+                    if (autoScroll) scrollToBottom();
+                }
+            }, 50);
+        }
+    }
 
     /** 渲染终端文本 + 末尾白色闪烁块光标（与手机 xterm 一致）。 */
     private void renderTerminal() {
@@ -974,7 +995,14 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
             out.setSpan(new android.text.style.BackgroundColorSpan(0xFFFFFFFF),
                     start, start + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
+        int scrollY = terminalScroll == null ? 0 : terminalScroll.getScrollY();
         terminalView.setText(out, android.widget.TextView.BufferType.SPANNABLE);
+        if (!autoScroll && terminalScroll != null) {
+            final int y = scrollY;
+            terminalScroll.post(new Runnable() {
+                @Override public void run() { terminalScroll.scrollTo(0, y); }
+            });
+        }
     }
 
     private void scrollToBottom() {

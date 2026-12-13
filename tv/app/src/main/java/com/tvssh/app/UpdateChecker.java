@@ -114,7 +114,8 @@ public class UpdateChecker {
                 for (String m : MIRRORS) if (!m.equals(mirror)) order[idx++] = m;
                 for (String m : order) {
                     try {
-                        File out = new File(act.getCacheDir(), name);
+                        String safeName = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                        File out = new File(act.getCacheDir(), safeName);
                         downloadTo(m + url, out, act, pd);
                         act.runOnUiThread(new Runnable() {
                             @Override public void run() { pd.dismiss(); }
@@ -169,6 +170,17 @@ public class UpdateChecker {
                 + ".fileprovider/" + apk.getName());
         act.runOnUiThread(new Runnable() {
             @Override public void run() {
+                if (android.os.Build.VERSION.SDK_INT >= 26
+                        && !act.getPackageManager().canRequestPackageInstalls()) {
+                    Toast.makeText(act, "请先允许本应用安装未知来源应用，下载的更新包已保留",
+                            Toast.LENGTH_LONG).show();
+                    try {
+                        act.startActivity(new Intent(
+                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + act.getPackageName())));
+                    } catch (Exception ignored) {}
+                    return;
+                }
                 Intent i = new Intent(Intent.ACTION_VIEW);
                 i.setDataAndType(uri, "application/vnd.android.package-archive");
                 i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION

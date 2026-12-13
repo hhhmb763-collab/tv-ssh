@@ -129,7 +129,7 @@ public class MainActivity extends Activity {
         LinearLayout manualRow = new LinearLayout(this);
         manualRow.setOrientation(LinearLayout.HORIZONTAL);
         manualRow.setGravity(Gravity.CENTER_VERTICAL);
-        final EditText ipInput = Ui.input(this, "电视 IP，如 192.168.1.20",
+        final EditText ipInput = Ui.input(this, "电视 IP，如 192.168.1.20（可带端口 :8765）",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         manualRow.addView(ipInput, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -144,6 +144,16 @@ public class MainActivity extends Activity {
                 TvClient.Tv tv = new TvClient.Tv();
                 tv.ip = ip;
                 tv.httpPort = 8765;
+                int colon = ip.lastIndexOf(':');
+                if (colon > 0) {
+                    try {
+                        int p = Integer.parseInt(ip.substring(colon + 1));
+                        if (p >= 1 && p <= 65535) {
+                            tv.ip = ip.substring(0, colon);
+                            tv.httpPort = p;
+                        }
+                    } catch (NumberFormatException ignored) {}
+                }
                 pairAndOpen(tv);
             }
         });
