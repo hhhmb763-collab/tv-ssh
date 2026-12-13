@@ -280,8 +280,10 @@ $("termWrap").addEventListener("touchmove", function(e){
 }, {passive:true});
 
 /* 快捷栏 */
-["ls -la","pwd","cd ..","cd ~","df -h","free -m","ip a","whoami",
- "top","htop","vim","exit","clear"].forEach(function(cmd){
+["ls -la","pwd","cd ..","cd ~","clear","history","df -h","free -m",
+ "ip a","ss -tlnp","ps aux","whoami","uname -a","uptime","top","htop",
+ "vim","nano","tmux","git status","docker ps","systemctl status",
+ "journalctl -f","tail -f","ping -c 4 8.8.8.8","exit"].forEach(function(cmd){
   var b = document.createElement("button");
   b.className = "sc"; b.textContent = cmd;
   b.onclick = function(){ sendData(cmd + "\r", true); if(term) term.focus(); };

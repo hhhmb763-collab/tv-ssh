@@ -100,6 +100,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     private int sgrFg = -1, sgrBg = -1;
     private boolean sgrBold = false;
     private boolean cursorOn = true;
+    private boolean altScreen = false;
     private long lastRenderAt = 0;
     private boolean renderPending = false;
     private final Runnable cursorBlink = new Runnable() {
@@ -224,16 +225,25 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         // 快捷键行
         quickRowView = keyRow(new String[][]{
                 {"Ctrl+C", "\u0003"}, {"Ctrl+D", "\u0004"}, {"Ctrl+Z", "\u001A"},
+                {"Ctrl+L清屏", "\u000C"}, {"Ctrl+R历史", "\u0012"},
+                {"Ctrl+A行首", "\u0001"}, {"Ctrl+E行尾", "\u0005"},
+                {"Ctrl+U删行", "\u0015"}, {"Ctrl+K", "\u000B"}, {"Ctrl+W删词", "\u0017"},
                 {"Tab补全", "TAB"}, {"Esc", "\u001B"},
                 {"↑", "\u001B[A"}, {"↓", "\u001B[B"}, {"→", "\u001B[C"}, {"←", "\u001B[D"},
-                {"翻页↑", "PAGE_UP"}, {"翻页↓", "PAGE_DOWN"},
+                {"Home", "\u001B[H"}, {"End", "\u001B[F"},
+                {"PgUp", "\u001B[5~"}, {"PgDn", "\u001B[6~"},
+                {"上翻", "PAGE_UP"}, {"下翻", "PAGE_DOWN"},
         });
         root.addView(quickRowView, Ui.lpMargins(this, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 12, 8, 12, 0));
 
         // 常用命令行
         commonRowView = commandRow(new String[]{
-                "ls -la", "pwd", "cd ..", "df -h", "free -m", "ip a", "whoami", "exit",
+                "ls -la", "pwd", "cd ..", "cd ~", "clear", "history",
+                "df -h", "free -m", "ip a", "ss -tlnp", "ps aux", "whoami",
+                "uname -a", "uptime", "top", "htop", "vim", "nano", "tmux",
+                "git status", "docker ps", "systemctl status",
+                "journalctl -f", "tail -f", "ping -c 4 8.8.8.8", "exit",
         });
         root.addView(commonRowView, Ui.lpMargins(this, ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 12, 6, 12, 0));
@@ -905,6 +915,52 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                             flushRun();
                             int idx = buffer.toString().lastIndexOf("\n");
                             buffer.delete(idx + 1, buffer.length());
+                        } else if (c == 'h' || c == 'l') { // 私有模式：备用屏幕等
+                            String ps = csiParams.toString();
+                            if (ps.contains("1049") || ps.contains("1047")
+                                    || ps.equals("?47")) {
+                                // vim/top/htop/less/tmux 全屏程序进出备用屏幕：清屏重绘
+                                flushRun();
+                                buffer.clear();
+                                altScreen = c == 'h';
+                            }
+                        } else if (c == 'H' || c == 'f') { // 光标定位
+                            if (altScreen) {
+                                String ps = csiParams.toString();
+                                if (ps.isEmpty() || ps.equals("1;1") || ps.equals("0;0")) {
+                                    flushRun();
+                                    buffer.clear();
+                                }
+                            }
+                        } else if (c == 'C') { // 光标右移：补空格
+                            int n = parseIntSafe(csiParams.toString());
+                            for (int k = 0; k < Math.max(1, n); k++) runBuf.append(' ');
+                        } else if (c == 'D') { // 光标左移：删字符
+                            flushRun();
+                            int n = Math.max(1, parseIntSafe(csiParams.toString()));
+                            int del = Math.min(n, buffer.length());
+                            if (del > 0) buffer.delete(buffer.length() - del, buffer.length());
+                        } else if (c == 'G') { // 光标到列：补齐/截断当前行
+                            flushRun();
+                            int col = Math.max(1, parseIntSafe(csiParams.toString()));
+                            String cur = buffer.toString();
+                            int lineStart = cur.lastIndexOf("\n") + 1;
+                            int lineLen = cur.length() - lineStart;
+                            if (lineLen < col - 1) {
+                                for (int k = lineLen; k < col - 1; k++) runBuf.append(' ');
+                            } else if (lineLen > col - 1) {
+                                buffer.delete(lineStart + col - 1, buffer.length());
+                            }
+                        } else if (c == 'P' || c == 'X') { // 删除/擦除字符
+                            flushRun();
+                            int n = Math.max(1, parseIntSafe(csiParams.toString()));
+                            int del = Math.min(n, buffer.length());
+                            if (del > 0) buffer.delete(buffer.length() - del, buffer.length());
+                            if (c == 'X') {
+                                for (int k = 0; k < n; k++) runBuf.append(' ');
+                            }
+                        } else if (c == 'L') { // 插入行
+                            runBuf.append('\n');
                         } else if (c == 'A') { // 光标上移 n 行：截掉最后 n 行等待重写
                             flushRun();
                             int n = parseIntSafe(csiParams.toString());

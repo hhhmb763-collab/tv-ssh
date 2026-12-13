@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # 电视 SSH 手机遥控手工构建（不依赖 Gradle）：aapt2 + javac + d8 + zipalign + apksigner
-# 产物：dist/TVSSH-Remote_v1.6.2.apk
+# 产物：dist/TVSSH-Remote_v1.7.0.apk
 # 纯 Java、无 native 库，arm32(armeabi-v7a)/arm64/x86 电视通吃。
 set -euo pipefail
 cd "$(dirname "$0")"
 
 # 工具链：优先用环境变量，否则用本机 ~/workspace/android-toolchain
-if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/workspace/android-toolchain/jdk-21.6.23.1+2" ]; then
-  export JAVA_HOME="$HOME/workspace/android-toolchain/jdk-21.6.23.1+2"
+if [ -z "${JAVA_HOME:-}" ] && [ -d "$HOME/workspace/android-toolchain/jdk-21.7.03.1+2" ]; then
+  export JAVA_HOME="$HOME/workspace/android-toolchain/jdk-21.7.03.1+2"
 fi
 if [ -z "${ANDROID_HOME:-}" ] && [ -d "$HOME/workspace/android-toolchain/sdk" ]; then
   export ANDROID_HOME="$HOME/workspace/android-toolchain/sdk"
@@ -71,7 +71,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=TV SSH Remote, OU=OpenSource, O=TVSSH, C=CN" >/dev/null
   echo "已生成签名 keystore: $KEYSTORE（请妥善保管，更新安装需要同一签名）"
 fi
-OUT="dist/TVSSH-Remote_v1.6.2.apk"
+OUT="dist/TVSSH-Remote_v1.7.0.apk"
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out "$OUT" build/app-aligned.apk
