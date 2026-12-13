@@ -36,7 +36,7 @@ final class Settings {
         s.showQuickKeys = p.getBoolean("showQuickKeys", true);
         s.showCommonCmds = p.getBoolean("showCommonCmds", true);
         s.terminalOnly = p.getBoolean("terminalOnly", false);
-        s.autoFit = p.getBoolean("autoFit2", false); // 电视字号与手机分开，默认手动
+        s.autoFit = p.getBoolean("autoFit3", true); // 电视字号自适应铺满，与手机字号分开
         return s;
     }
 
@@ -47,7 +47,7 @@ final class Settings {
                 .putBoolean("showQuickKeys", showQuickKeys)
                 .putBoolean("showCommonCmds", showCommonCmds)
                 .putBoolean("terminalOnly", terminalOnly)
-                .putBoolean("autoFit2", autoFit)
+                .putBoolean("autoFit3", autoFit)
                 .apply();
     }
 
@@ -178,7 +178,7 @@ final class Settings {
         });
 
         final CheckBox autoFitCheck = new CheckBox(activity);
-        autoFitCheck.setText("终端字号自动铺满屏幕（关=电视字号独立手动调）");
+        autoFitCheck.setText("电视终端自适应全屏（关=手动字号，与手机分开）");
         autoFitCheck.setTextSize(18);
         autoFitCheck.setTextColor(Ui.TEXT);
         autoFitCheck.setChecked(s.autoFit);

@@ -654,10 +654,17 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         termGrid = new TermGrid(ptyCols, ptyRows);
         if (terminalView != null) {
             if (settings.autoFit && ptyCols > 0) {
-                int w = getResources().getDisplayMetrics().widthPixels;
-                float px = w / (ptyCols * 0.62f);
+                // 按字体实际字符宽度缩放，横向铺满电视屏幕
+                android.graphics.Paint paint = new android.graphics.Paint();
+                paint.setTypeface(Ui.terminalTypeface(this));
+                paint.setTextSize(100f);
+                float ratio = paint.measureText("M") / 100f;
+                if (ratio <= 0) ratio = 0.6f;
+                int w = getResources().getDisplayMetrics().widthPixels
+                        - Ui.dp(this, 6);
+                float px = w / (ptyCols * ratio);
                 float sp = px / getResources().getDisplayMetrics().scaledDensity;
-                terminalView.setTextSize(Math.max(12f, Math.min(56f, sp)));
+                terminalView.setTextSize(Math.max(10f, Math.min(72f, sp)));
             } else {
                 terminalView.setTextSize(settings.terminalFontSp);
             }
