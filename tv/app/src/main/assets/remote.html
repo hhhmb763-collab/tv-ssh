@@ -426,7 +426,13 @@ function initTerm(){
   term.loadAddon(fitAddon);
   term.open($("term"));
   fitTerm();
+  var lastBlurAt = 0;
+  if(term.textarea){
+    term.textarea.addEventListener("blur", function(){ lastBlurAt = Date.now(); });
+  }
   term.onData(function(data){
+    // 收回键盘时部分输入法/WebView 会误发一个回车，紧跟失焦的孤立 \r 直接丢弃
+    if(data === "\r" && Date.now() - lastBlurAt < 500) return;
     if(ctrlActive && data.length === 1){
       var code = data.toUpperCase().charCodeAt(0);
       if(code >= 64 && code <= 95) data = String.fromCharCode(code - 64);
@@ -439,13 +445,17 @@ function initTerm(){
     if(altActive){ data = "\u001b" + data; setAlt(false); }
     sendData(data);
   });
-  var resizeTimer = null;
+  var resizeTimer = null, lastSentCols = 0, lastSentRows = 0;
   term.onResize(function(size){
+    // 只在列数变化时通知服务器：键盘收起/连接后仅行数变化会触发
+    // SIGWINCH 让 zsh/p10k 重绘一行提示符，看起来像自动回车。
+    if(size.cols === lastSentCols) return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function(){
+      lastSentCols = size.cols; lastSentRows = size.rows;
       post("/api/resize", {cols:String(size.cols), rows:String(size.rows)})
         .catch(function(){});
-    }, 200);
+    }, 700);
   });
   if(window.ResizeObserver){
     new ResizeObserver(function(){ fitTerm(); }).observe($("termWrap"));
