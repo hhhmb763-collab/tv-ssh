@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>电视 SSH</title>
+<link rel="stylesheet" href="/assets/xterm.css?t=__TOKEN__">
+<style>
+@font-face{
+  font-family:"MesloLGS NF";
+  src:url("/font.ttf?t=__TOKEN__") format("truetype");
+  font-display:swap;
+}
+/* 仿 ZeroTermux / Termux：全屏纯黑终端，无标题栏无卡片，
+   底部两行额外按键栏，手势打开会话栏/工具箱 */
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:#000;color:#fff;overflow:hidden;
+  font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+#app{display:flex;flex-direction:column;height:100dvh;width:100vw;background:#000}
+#termWrap{flex:1;min-height:0;position:relative;background:#000;padding:0 3px}
+#term{height:100%}
+#term .xterm-viewport{background:#000!important}
+
+/* ZeroTermux 式 faint 水印手势提示 */
+#watermark{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;pointer-events:none;z-index:5;
+  color:rgba(255,255,255,.14);text-align:center;line-height:1.55;padding:20px}
+#watermark .brand{font-size:17px;font-weight:700}
+#watermark .hint{font-size:12px;font-weight:600}
+@media (min-width:900px){
+  #watermark .brand{font-size:22px}
+  #watermark .hint{font-size:14px}
+}
+
+/* 底部额外按键栏：与截图一致的两行七列大字白键 */
+#extraKeys{flex:none;background:#000;
+  padding:2px 0 calc(4px + env(safe-area-inset-bottom))}
+.ek-row{display:grid;grid-template-columns:repeat(7,1fr)}
+.ek{background:transparent;border:none;color:#fff;font-size:20px;
+  padding:15px 0;cursor:pointer;font-family:inherit;line-height:1}
+.ek:active{background:#222}
+.ek.active{background:#9E9E9E;color:#FF0000;border-radius:0}
+@media (min-width:900px){
+  .ek{font-size:16px;padding:10px 0}
+}
+
+/* 双击打开的快捷栏 */
+#shortcutBar{flex:none;background:#111;border-top:1px solid #2e2e2e;
+  display:none;overflow-x:auto;scrollbar-width:none;padding:8px}
+#shortcutBar.open{display:flex;gap:8px}
+#shortcutBar::-webkit-scrollbar{display:none}
+.sc{flex:none;background:#222;color:#fff;border:1px solid #333;border-radius:999px;
+  padding:8px 14px;font-size:14px;cursor:pointer;
+  font-family:"MesloLGS NF",ui-monospace,monospace}
+.sc:active{background:#37474f}
+
+/* 左侧会话栏 / 右侧工具箱：手势滑出，平时完全隐藏 */
+.panel{position:fixed;top:0;bottom:0;width:min(84vw,240px);background:#000;
+  z-index:20;display:flex;flex-direction:column;transition:transform .22s ease;
+  box-shadow:0 0 32px rgba(0,0,0,.8)}
+#drawer{left:0;transform:translateX(-105%)}
+#drawer.open{transform:translateX(0)}
+#toolbox{right:0;transform:translateX(105%)}
+#toolbox.open{transform:translateX(0)}
+.panelHead{padding:18px 16px 10px}
+.panelHead .title{font-size:19px;font-weight:700}
+.panelHead .sub{color:#9e9e9e;font-size:12px;margin-top:4px;line-height:1.5}
+#sessionList{flex:1;overflow-y:auto;padding:6px 8px}
+.session{display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  background:transparent;border:none;border-radius:0;color:#fff;
+  padding:12px 6px;cursor:pointer;font-size:14px;min-height:48px}
+.session:hover,.session:active{background:#1a1a1a}
+.session.active{background:#212325}
+.session .dot{width:8px;height:8px;border-radius:50%;background:#555;flex:none}
+.session.active .dot{background:#4caf50}
+.session .meta{min-width:0}
+.session b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.session span{display:block;color:#9e9e9e;font-size:12px;margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{color:#9e9e9e;font-size:13px;padding:14px 10px;line-height:1.6}
+.panelFoot{border-top:1px solid #2e2e2e;padding:10px}
+.panelBtn{width:100%;background:transparent;border:1px solid #2e2e2e;color:#fff;
+  border-radius:8px;padding:11px;font-size:14px;cursor:pointer;margin-top:8px;text-align:left}
+.panelBtn:active{background:#242424}
+#statusLine{color:#9e9e9e;font-size:12px;line-height:1.5;word-break:break-all}
+#addPage{display:none;flex:1;overflow-y:auto;padding:6px 16px 16px}
+#addPage.open{display:block}
+#addPage label{font-size:13px;color:#9e9e9e;display:block;margin:14px 0 5px}
+#addPage input,#addPage textarea{width:100%;background:#000;color:#fff;
+  border:1px solid #2e2e2e;border-radius:6px;padding:10px;font-size:15px;outline:none}
+#addPage input:focus,#addPage textarea:focus{border-color:#4caf50}
+#addPage .save{background:#4caf50;color:#fff;border:none;width:100%;
+  border-radius:8px;padding:12px;font-size:15px;font-weight:700;margin-top:18px;cursor:pointer}
+#toolList{flex:1;overflow-y:auto;padding:6px 10px}
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;
+  pointer-events:none;transition:opacity .22s;z-index:15}
+#scrim.open{opacity:1;pointer-events:auto}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%) translateY(16px);
+  background:#333;color:#fff;padding:11px 18px;border-radius:999px;font-size:14px;
+  opacity:0;pointer-events:none;transition:all .25s;z-index:40;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="termWrap">
+    <div id="term"></div>
+    <div id="watermark">
+      <div class="brand">TV SSH</div>
+      <div class="hint">双击命令窗口打开快捷栏</div>
+      <div class="hint">双击最左打开会话栏</div>
+      <div class="hint">双击最右打开菜单 / 工具箱</div>
+      <div class="hint">双指单击打开工具箱</div>
+    </div>
+  </div>
+  <div id="shortcutBar"></div>
+  <div id="extraKeys"></div>
+</div>
+
+<aside class="panel" id="drawer">
+  <div class="panelHead" style="padding:4px 0 0 4px">
+    <button id="drawerSettingsBtn" title="设置"
+      style="width:40px;height:40px;background:transparent;border:none;color:#fff;font-size:22px;cursor:pointer">⚙</button>
+  </div>
+  <div id="sessionList"></div>
+  <div id="addPage">
+    <form id="hostForm">
+      <label>名称（可选）</label>
+      <input name="name" placeholder="如：家里NAS" autocomplete="off">
+      <label>主机 IP / 域名 *</label>
+      <input name="host" placeholder="192.168.1.10" autocomplete="off" autocapitalize="off">
+      <label>端口</label>
+      <input name="port" type="number" value="22">
+      <label>用户名 *</label>
+      <input name="user" placeholder="root / ubuntu / pi" autocomplete="off" autocapitalize="off">
+      <label>密码（用私钥可留空）</label>
+      <input name="password" type="password" autocomplete="off">
+      <label>私钥（可选）</label>
+      <textarea name="privateKey" rows="4" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>
+      <label>连接后自动执行（可选）</label>
+      <input name="startupCommand" placeholder="cd /srv && ls -la" autocomplete="off" autocapitalize="off">
+      <button class="save" type="submit">保存到电视</button>
+    </form>
+  </div>
+  <div class="panelFoot">
+    <div id="statusLine">正在连接电视…</div>
+    <div style="display:flex;margin-top:6px">
+      <button class="panelBtn" id="drawerKeyboardBtn"
+        style="flex:1;border:none;text-transform:uppercase;margin-top:0">Keyboard</button>
+      <button class="panelBtn" id="addToggleBtn"
+        style="flex:1;border:none;text-transform:uppercase;margin-top:0">New session</button>
+    </div>
+  </div>
+</aside>
+
+<aside class="panel" id="toolbox">
+  <div class="panelHead">
+    <div class="title">工具箱</div>
+    <div class="sub" id="toolStatus">—</div>
+  </div>
+  <div id="toolList">
+    <button class="panelBtn" id="tSessions">会话列表</button>
+    <button class="panelBtn" id="tAdd">添加主机</button>
+    <button class="panelBtn" id="tKeyboard">聚焦键盘</button>
+    <button class="panelBtn" id="tFontPlus">字号 ＋</button>
+    <button class="panelBtn" id="tFontMinus">字号 －</button>
+    <button class="panelBtn" id="tExtraKeys">显示 / 隐藏额外按键栏</button>
+    <button class="panelBtn" id="tWatermark">显示 / 隐藏水印提示</button>
+    <button class="panelBtn" id="tToggle">断开 / 重新连接</button>
+    <button class="panelBtn" id="tClose">关闭会话（电视返回列表）</button>
+  </div>
+</aside>
+<div id="scrim"></div>
+<div id="toast"></div>
+
+<script src="/assets/xterm.js?t=__TOKEN__"></script>
+<script src="/assets/addon-fit.js?t=__TOKEN__"></script>
+<script>
+var TOKEN = "__TOKEN__";
+var mode = "hosts", hosts = [], lastHostsJson = "", activeHostId = null;
+var term = null, fitAddon = null, stream = null, lastOffset = 0;
+var ctrlActive = false, altActive = false, shiftActive = false, welcomed = false;
+var isDesktop = window.matchMedia("(min-width:900px)").matches;
+var termFontSize = parseInt(localStorage.getItem("tvsshTermFont")
+  || (isDesktop ? "15" : "14"), 10);
+var extraKeysVisible = localStorage.getItem("tvsshExtraKeys");
+extraKeysVisible = extraKeysVisible === null ? true : extraKeysVisible === "1";
+var watermarkVisible = localStorage.getItem("tvsshWatermark") !== "0";
+
+function $(id){ return document.getElementById(id); }
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._timer);
+  t._timer = setTimeout(function(){ t.classList.remove("show"); }, 2600);
+}
+function post(path, params){
+  params.t = TOKEN;
+  var body = Object.keys(params).map(function(k){
+    return encodeURIComponent(k) + "=" + encodeURIComponent(params[k]);
+  }).join("&");
+  return fetch(path, {method:"POST",
+    headers:{"Content-Type":"application/x-www-form-urlencoded"}, body:body})
+    .then(function(r){ return r.json(); });
+}
+var sendQueue = "", sendTimer = null;
+function sendData(data, immediate){
+  sendQueue += data;
+  if(immediate){ flushSend(); return; }
+  if(sendTimer) return;
+  sendTimer = setTimeout(flushSend, 15);
+}
+function flushSend(){
+  sendTimer = null;
+  if(!sendQueue) return;
+  var data = sendQueue; sendQueue = "";
+  post("/api/send", {data:data}).then(function(r){
+    if(!r.ok) toast(r.msg);
+  }).catch(function(){ toast("发送失败，检查是否同一局域网"); });
+}
+
+/* ---------- 面板与手势（仿 ZeroTermux） ---------- */
+function openPanel(which){
+  $("drawer").classList.toggle("open", which === "drawer");
+  $("toolbox").classList.toggle("open", which === "toolbox");
+  $("scrim").classList.toggle("open", !!which);
+}
+$("scrim").onclick = function(){ openPanel(null); };
+var lastTap = 0, lastTapX = 0;
+$("termWrap").addEventListener("touchend", function(e){
+  if(e.touches.length > 0) return;
+  var now = Date.now(), x = e.changedTouches[0].clientX;
+  var w = window.innerWidth;
+  if(now - lastTap < 350 && Math.abs(x - lastTapX) < 80){
+    if(x < 70) openPanel("drawer");
+    else if(x > w - 70) openPanel("toolbox");
+    else $("shortcutBar").classList.toggle("open");
+    setTimeout(fitTerm, 30);
+    lastTap = 0;
+  } else {
+    lastTap = now; lastTapX = x;
+  }
+});
+$("termWrap").addEventListener("dblclick", function(e){
+  var w = window.innerWidth;
+  if(e.clientX < 70) openPanel("drawer");
+  else if(e.clientX > w - 70) openPanel("toolbox");
+  else $("shortcutBar").classList.toggle("open");
+  setTimeout(fitTerm, 30);
+});
+var touchStartX = null, touchStartY = null;
+$("termWrap").addEventListener("touchstart", function(e){
+  if(e.touches.length === 2){
+    openPanel("toolbox");
+    return;
+  }
+  touchStartX = e.touches[0].clientX;
+  touchStartY = e.touches[0].clientY;
+}, {passive:true});
+$("termWrap").addEventListener("touchmove", function(e){
+  if(touchStartX === null || e.touches.length !== 1) return;
+  var dx = e.touches[0].clientX - touchStartX;
+  var dy = Math.abs(e.touches[0].clientY - touchStartY);
+  if(dy > 60) return;
+  if(touchStartX < 28 && dx > 60){ openPanel("drawer"); touchStartX = null; }
+  else if(touchStartX > window.innerWidth - 28 && dx < -60){
+    openPanel("toolbox"); touchStartX = null;
+  }
+}, {passive:true});
+
+/* 快捷栏 */
+["ls -la","pwd","cd ..","cd ~","df -h","free -m","ip a","whoami",
+ "top","htop","vim","exit","clear"].forEach(function(cmd){
+  var b = document.createElement("button");
+  b.className = "sc"; b.textContent = cmd;
+  b.onclick = function(){ sendData(cmd + "\r", true); if(term) term.focus(); };
+  $("shortcutBar").appendChild(b);
+});
+
+/* ---------- 会话 ---------- */
+function hostById(id){
+  for(var i=0;i<hosts.length;i++) if(hosts[i].id === id) return hosts[i];
+  return null;
+}
+function connectHost(id){
+  activeHostId = id;
+  renderSessions();
+  openPanel(null);
+  post("/api/connect", {id:id}).then(function(r){
+    toast(r.msg); poll();
+  }).catch(function(){ toast("请求失败，检查局域网连接"); });
+}
+function renderSessions(){
+  var list = $("sessionList");
+  list.innerHTML = "";
+  if(!hosts.length){
+    list.innerHTML = '<div class="empty">还没有主机。<br>点下方「＋ 新会话」添加，保存到电视。</div>';
+    return;
+  }
+  hosts.forEach(function(h){
+    var b = document.createElement("button");
+    b.className = "session" + (h.id === activeHostId && mode === "terminal" ? " active" : "");
+    var dot = document.createElement("span"); dot.className = "dot";
+    var meta = document.createElement("span"); meta.className = "meta";
+    var name = document.createElement("b"); name.textContent = h.name;
+    var summary = document.createElement("span"); summary.textContent = h.summary;
+    meta.appendChild(name); meta.appendChild(summary);
+    b.appendChild(dot); b.appendChild(meta);
+    b.onclick = function(){ connectHost(h.id); };
+    list.appendChild(b);
+  });
+}
+$("drawerSettingsBtn").onclick = function(){ openPanel("toolbox"); };
+$("drawerKeyboardBtn").onclick = function(){
+  openPanel(null);
+  if(term) term.focus();
+};
+$("addToggleBtn").onclick = function(){
+  var open = !$("addPage").classList.contains("open");
+  $("addPage").classList.toggle("open", open);
+  $("sessionList").classList.toggle("hidden", open);
+  $("addToggleBtn").textContent = open ? "← Sessions" : "New session";
+};
+$("hostForm").addEventListener("submit", function(e){
+  e.preventDefault();
+  var fd = new FormData(e.target), params = {};
+  fd.forEach(function(v,k){ params[k] = v; });
+  post("/api/host", params).then(function(r){
+    toast(r.msg);
+    if(r.ok){
+      e.target.reset(); e.target.port.value = "22";
+      $("addToggleBtn").click();
+      poll();
+    }
+  }).catch(function(){ toast("保存失败，检查局域网连接"); });
+});
+
+/* ---------- 工具箱 ---------- */
+function changeTermFont(delta){
+  termFontSize = Math.max(6, Math.min(30, termFontSize + delta));
+  toast("字号 " + termFontSize);
+  localStorage.setItem("tvsshTermFont", String(termFontSize));
+  if(term){ term.options.fontSize = termFontSize; fitTerm(); }
+}
+$("tSessions").onclick = function(){ openPanel("drawer"); };
+$("tAdd").onclick = function(){
+  openPanel("drawer");
+  if(!$("addPage").classList.contains("open")) $("addToggleBtn").click();
+};
+$("tKeyboard").onclick = function(){ openPanel(null); if(term) term.focus(); };
+$("tFontPlus").onclick = function(){ changeTermFont(1); };
+$("tFontMinus").onclick = function(){ changeTermFont(-1); };
+$("tExtraKeys").onclick = function(){
+  extraKeysVisible = !extraKeysVisible; applyExtraKeys();
+};
+$("tWatermark").onclick = function(){
+  watermarkVisible = !watermarkVisible;
+  localStorage.setItem("tvsshWatermark", watermarkVisible ? "1" : "0");
+  applyWatermark();
+};
+$("tToggle").onclick = function(){
+  post("/api/toggle", {}).then(function(r){ if(!r.ok) toast(r.msg); });
+  openPanel(null);
+};
+$("tClose").onclick = function(){
+  post("/api/close", {}).catch(function(){});
+  activeHostId = null;
+  openPanel(null);
+};
+function applyExtraKeys(){
+  $("extraKeys").classList.toggle("hidden", !extraKeysVisible);
+  localStorage.setItem("tvsshExtraKeys", extraKeysVisible ? "1" : "0");
+  setTimeout(fitTerm, 30);
+}
+function applyWatermark(){
+  $("watermark").classList.toggle("hidden", !watermarkVisible);
+}
+applyExtraKeys();
+applyWatermark();
+
+/* ---------- 终端 ---------- */
+function initTerm(){
+  if(term) return;
+  term = new Terminal({
+    cursorBlink: true,
+    fontFamily: '"MesloLGS NF", ui-monospace, Menlo, Consolas, monospace',
+    fontSize: termFontSize,
+    lineHeight: 1.15,
+    scrollback: 5000,
+    allowProposedApi: true,
+    theme: {
+      background:"#000000", foreground:"#ffffff", cursor:"#ffffff",
+      selectionBackground:"#212325",
+      black:"#000000", red:"#cd0000", green:"#00cd00", yellow:"#cdcd00",
+      blue:"#6495ed", magenta:"#cd00cd", cyan:"#00cdcd", white:"#e5e5e5",
+      brightBlack:"#7f7f7f", brightRed:"#ff0000", brightGreen:"#00ff00",
+      brightYellow:"#ffff00", brightBlue:"#5c5cff", brightMagenta:"#ff00ff",
+      brightCyan:"#00ffff", brightWhite:"#ffffff"
+    }
+  });
+  fitAddon = new FitAddon.FitAddon();
+  term.loadAddon(fitAddon);
+  term.open($("term"));
+  fitTerm();
+  term.onData(function(data){
+    if(ctrlActive && data.length === 1){
+      var code = data.toUpperCase().charCodeAt(0);
+      if(code >= 64 && code <= 95) data = String.fromCharCode(code - 64);
+      setCtrl(false);
+    }
+    if(shiftActive && data.length === 1){
+      data = data.toUpperCase();
+      setShift(false);
+    }
+    if(altActive){ data = "\u001b" + data; setAlt(false); }
+    sendData(data);
+  });
+  var resizeTimer = null;
+  term.onResize(function(size){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){
+      post("/api/resize", {cols:String(size.cols), rows:String(size.rows)})
+        .catch(function(){});
+    }, 200);
+  });
+  if(window.ResizeObserver){
+    new ResizeObserver(function(){ fitTerm(); }).observe($("termWrap"));
+  }
+}
+function fitTerm(){
+  if(!term || !fitAddon) return;
+  try{ fitAddon.fit(); }catch(e){}
+}
+window.addEventListener("resize", fitTerm);
+window.addEventListener("orientationchange", function(){ setTimeout(fitTerm, 300); });
+if(window.visualViewport){
+  window.visualViewport.addEventListener("resize", fitTerm);
+}
+function showWelcome(){
+  if(!term || welcomed) return;
+  welcomed = true;
+  term.reset();
+  term.write("Welcome to TV SSH!\r\n\r\n");
+  term.write("双击最左打开会话栏，选择主机连接。\r\n");
+  term.write("手机 / 电脑打开同一链接，与电视实时同步。\r\n\r\n$ ");
+}
+function startStream(){
+  if(stream) return;
+  stream = new EventSource("/api/stream?t=" + encodeURIComponent(TOKEN)
+    + "&since=" + lastOffset);
+  stream.onmessage = function(ev){
+    try{
+      var msg = JSON.parse(ev.data);
+      if(ev.lastEventId) lastOffset = parseInt(ev.lastEventId, 10);
+      if(term){
+        if(msg.reset) term.reset();
+        if(msg.data) term.write(msg.data);
+      }
+    }catch(e){}
+  };
+  stream.onerror = function(){
+    if(mode !== "terminal" && stream){ stream.close(); stream = null; }
+  };
+}
+function stopStream(){
+  if(stream){ stream.close(); stream = null; }
+}
+
+/* 额外按键栏：与截图一致
+   ESC  ⇹  CTRL  ALT  —  ↑  ⏎
+   INS  END  SHIFT  :  ←  ↓  → */
+var extraRows = [
+  [["ESC","\u001b"],["⇹","\t"],["CTRL","CTRL"],["ALT","ALT"],["—","-"],["↑","\u001b[A"],["⏎","\r"]],
+  [["INS","\u001b[2~"],["END","\u001b[F"],["SHIFT","SHIFT"],[":",":"],["←","\u001b[D"],["↓","\u001b[B"],["→","\u001b[C"]]
+];
+function setCtrl(v){
+  ctrlActive = v;
+  var b = $("ek-CTRL"); if(b) b.classList.toggle("active", v);
+}
+function setAlt(v){
+  altActive = v;
+  var b = $("ek-ALT"); if(b) b.classList.toggle("active", v);
+}
+function setShift(v){
+  shiftActive = v;
+  var b = $("ek-SHIFT"); if(b) b.classList.toggle("active", v);
+}
+extraRows.forEach(function(row){
+  var div = document.createElement("div");
+  div.className = "ek-row";
+  row.forEach(function(k){
+    var b = document.createElement("button");
+    b.className = "ek"; b.textContent = k[0]; b.id = "ek-" + k[0];
+    var repeatTimer = null, repeatInterval = null;
+    var repetitive = ["↑","↓","←","→"].indexOf(k[0]) >= 0;
+    b.addEventListener("pointerdown", function(){
+      if(!repetitive) return;
+      repeatTimer = setTimeout(function(){
+        repeatInterval = setInterval(function(){ sendData(k[1], true); }, 80);
+      }, 400);
+    });
+    ["pointerup","pointerleave","pointercancel"].forEach(function(ev){
+      b.addEventListener(ev, function(){
+        clearTimeout(repeatTimer);
+        clearInterval(repeatInterval);
+      });
+    });
+    b.onclick = function(){
+      if(k[1] === "CTRL") setCtrl(!ctrlActive);
+      else if(k[1] === "ALT") setAlt(!altActive);
+      else if(k[1] === "SHIFT") setShift(!shiftActive);
+      else{
+        var data = k[1];
+        if(ctrlActive && data.indexOf("\u001b[") === 0 && data.length === 3){
+          data = "\u001b[1;5" + data.charAt(2); setCtrl(false);
+        } else if(shiftActive && data.indexOf("\u001b[") === 0 && data.length === 3){
+          data = "\u001b[1;2" + data.charAt(2); setShift(false);
+        }
+        if(altActive){ data = "\u001b" + data; setAlt(false); }
+        sendData(data, true);
+      }
+      if(term) term.focus();
+    };
+    div.appendChild(b);
+  });
+  $("extraKeys").appendChild(div);
+});
+
+/* ---------- 状态轮询 ---------- */
+function poll(){
+  fetch("/api/state?t=" + encodeURIComponent(TOKEN))
+    .then(function(r){
+      if(r.status === 403) throw new Error("forbidden");
+      return r.json();
+    })
+    .then(function(s){
+      var prevMode = mode;
+      mode = s.mode;
+      hosts = s.hosts || [];
+      $("statusLine").textContent = s.status || "";
+      $("toolStatus").textContent = s.status || "";
+      initTerm();
+      if(s.mode === "terminal"){
+        welcomed = false;
+        if(prevMode !== "terminal"){
+          lastOffset = 0;
+          if(term) term.reset();
+          stopStream();
+          setTimeout(fitTerm, 50);
+        }
+        startStream();
+      } else {
+        stopStream();
+        activeHostId = null;
+        showWelcome();
+      }
+      var hostsJson = JSON.stringify(hosts);
+      if(hostsJson !== lastHostsJson || prevMode !== mode){
+        lastHostsJson = hostsJson;
+        renderSessions();
+      }
+    })
+    .catch(function(e){
+      var msg = e.message === "forbidden"
+        ? "链接已失效，请在电视上重新扫码"
+        : "连不上电视，确认与电视在同一局域网";
+      $("statusLine").textContent = msg;
+      $("toolStatus").textContent = msg;
+    });
+}
+initTerm();
+poll();
+setInterval(poll, 700);
+</script>
+</body>
+</html>
