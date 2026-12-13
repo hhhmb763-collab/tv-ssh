@@ -829,6 +829,8 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
 
     @Override public int ptyCols() { return ptyCols; }
     @Override public void resizePty(final int cols, final int rows) {
+        // 自适应显示开启时列数/行数由电视屏幕决定，手机不反向修改
+        if (settings != null && settings.autoFit) return;
         if (cols == ptyCols && rows == ptyRows) return;
         ptyCols = cols;
         getSharedPreferences("tvssh", MODE_PRIVATE).edit()
