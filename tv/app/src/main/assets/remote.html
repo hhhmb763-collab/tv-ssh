@@ -445,14 +445,14 @@ function initTerm(){
     if(altActive){ data = "\u001b" + data; setAlt(false); }
     sendData(data);
   });
-  var resizeTimer = null, lastSentCols = 0, lastSentRows = 0;
+  var resizeTimer = null; window.lastSentCols = 0; var lastSentRows = 0;
   term.onResize(function(size){
     // 只在列数变化时通知服务器：键盘收起/连接后仅行数变化会触发
     // SIGWINCH 让 zsh/p10k 重绘一行提示符，看起来像自动回车。
-    if(size.cols === lastSentCols) return;
+    if(size.cols === window.lastSentCols) return;
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(function(){
-      lastSentCols = size.cols; lastSentRows = size.rows;
+      window.lastSentCols = size.cols; lastSentRows = size.rows;
       post("/api/resize", {cols:String(size.cols), rows:String(size.rows)})
         .catch(function(){});
     }, 700);
@@ -571,6 +571,7 @@ function poll(){
       var prevMode = mode;
       mode = s.mode;
       hosts = s.hosts || [];
+      if(s.ptyCols && !window.lastSentCols) window.lastSentCols = s.ptyCols;
       $("statusLine").textContent = s.status || "";
       $("toolStatus").textContent = s.status || "";
       initTerm();

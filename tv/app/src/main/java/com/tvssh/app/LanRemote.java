@@ -84,6 +84,7 @@ final class LanRemote {
         /** 阻塞等待 since 之后的新原始输出（最多 timeoutMs），无新数据返回 null。 */
         RawChunk readRaw(long since, long timeoutMs);
         void resizePty(int cols, int rows);
+        int ptyCols();
     }
 
     interface ConnectHandler {
@@ -871,6 +872,7 @@ final class LanRemote {
         sb.append("\"status\":").append(json(b != null ? b.statusText() : "电视在主机列表页")).append(",");
         sb.append("\"hostName\":").append(json(b != null ? b.hostName() : "")).append(",");
         sb.append("\"connected\":").append(b != null && b.isConnected()).append(",");
+        sb.append("\"ptyCols\":").append(b != null ? b.ptyCols() : 0).append(",");
         sb.append("\"seq\":").append(b != null ? b.terminalVersion() : 0).append(",");
         sb.append("\"hosts\":[");
         List<HostStore.Host> hosts = appContext != null

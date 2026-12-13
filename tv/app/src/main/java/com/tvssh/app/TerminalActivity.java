@@ -132,6 +132,9 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
             return;
         }
         settings = Settings.load(this);
+        // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
+        ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
+        ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
         setContentView(buildLayout());
         applySettings();
         LanRemote.start(this);
@@ -632,6 +635,9 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
     /** 应用显示设置：终端字号、底部大小、快捷行显隐，实时生效。 */
     private void applySettings() {
         settings = Settings.load(this);
+        // PTY 列数沿用上次手机终端尺寸，连接时不再触发尺寸变化重绘
+        ptyCols = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_cols", 120);
+        ptyRows = getSharedPreferences("tvssh", MODE_PRIVATE).getInt("pty_rows", 40);
         if (terminalView != null) terminalView.setTextSize(settings.terminalFontSp);
         boolean only = settings.terminalOnly;
         if (topBarView != null) {
@@ -773,8 +779,12 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         }
     }
 
+    @Override public int ptyCols() { return ptyCols; }
     @Override public void resizePty(final int cols, final int rows) {
+        if (cols == ptyCols && rows == ptyRows) return;
         ptyCols = cols;
+        getSharedPreferences("tvssh", MODE_PRIVATE).edit()
+                .putInt("pty_cols", cols).putInt("pty_rows", rows).apply();
         ptyRows = rows;
         io.execute(new Runnable() {
             @Override public void run() {
@@ -891,11 +901,20 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
                         } else if (c == 'm') { // SGR 颜色
                             flushRun();
                             applySgr(csiParams.toString());
-                        } else if (c == 'K') { // 擦除行尾：覆写场景下清当前行
-                            if (pendingCr) {
-                                runBuf.setLength(0);
-                                int idx = buffer.toString().lastIndexOf("\n");
+                        } else if (c == 'K') { // 擦除当前行（TUI 重绘 eraseLines）
+                            flushRun();
+                            int idx = buffer.toString().lastIndexOf("\n");
+                            buffer.delete(idx + 1, buffer.length());
+                        } else if (c == 'A') { // 光标上移 n 行：截掉最后 n 行等待重写
+                            flushRun();
+                            int n = parseIntSafe(csiParams.toString());
+                            if (n <= 0) n = 1;
+                            for (int k = 0; k < n; k++) {
+                                String cur = buffer.toString();
+                                int end = cur.endsWith("\n") ? cur.length() - 1 : cur.length();
+                                int idx = cur.lastIndexOf("\n", Math.max(0, end - 1));
                                 buffer.delete(idx + 1, buffer.length());
+                                if (idx < 0) break;
                             }
                         }
                         ansiState = 0;
