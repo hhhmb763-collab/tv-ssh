@@ -460,13 +460,34 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
             InputStreamReader reader = new InputStreamReader(in, StandardCharsets.UTF_8);
             char[] chunk = new char[4096];
             int n;
+            final StringBuilder pending = new StringBuilder();
+            long lastPost = 0;
             while ((n = reader.read(chunk)) != -1) {
-                final String text = new String(chunk, 0, n);
+                String text = new String(chunk, 0, n);
                 receivedChars += n;
                 appendRaw(text);
-                ui.post(new Runnable() {
-                    @Override public void run() { appendTerminal(text); }
-                });
+                synchronized (pending) { pending.append(text); }
+                long now = System.currentTimeMillis();
+                // 合并高频输出，避免流式聊天时主线程被小包淹没卡死
+                if (now - lastPost >= 80 || pending.length() > 65536) {
+                    lastPost = now;
+                    final String batch;
+                    synchronized (pending) {
+                        batch = pending.toString();
+                        pending.setLength(0);
+                    }
+                    ui.post(new Runnable() {
+                        @Override public void run() { appendTerminal(batch); }
+                    });
+                }
+            }
+            synchronized (pending) {
+                if (pending.length() > 0) {
+                    final String batch = pending.toString();
+                    ui.post(new Runnable() {
+                        @Override public void run() { appendTerminal(batch); }
+                    });
+                }
             }
         } catch (final Exception e) {
             ui.post(new Runnable() {
@@ -858,14 +879,13 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         terminalVersion++;
         scheduleRender();
         refreshStatusThrottled();
-        if (autoScroll) scrollToBottom();
     }
 
 
     /** 高频输出时合并渲染（最多约 20fps），避免大输出卡死电视。 */
     private void scheduleRender() {
         long now = System.currentTimeMillis();
-        if (now - lastRenderAt >= 50) {
+        if (now - lastRenderAt >= 100) {
             lastRenderAt = now;
             renderTerminal();
         } else if (!renderPending) {

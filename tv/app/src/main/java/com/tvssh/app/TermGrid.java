@@ -428,7 +428,10 @@ class TermGrid {
     // ------------------------------------------------------------ 渲染
     synchronized SpannableStringBuilder render(boolean cursorBlinkOn) {
         SpannableStringBuilder out = new SpannableStringBuilder();
-        for (Cell[] line : history) appendRow(out, line, -1, false);
+        int from = Math.max(0, history.size() - 120);
+        for (int i = from; i < history.size(); i++) {
+            appendRow(out, history.get(i), -1, false);
+        }
         int lastRow = rows - 1;
         while (lastRow > cy && rowBlank(grid[lastRow])) lastRow--;
         for (int y = 0; y <= lastRow; y++) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 电视 SSH 手工构建（不依赖 Gradle）：aapt2 + javac + d8 + zipalign + apksigner
-# 产物：dist/TVSSH_v1.8.4_arm32-Android12.apk
+# 产物：dist/TVSSH_v1.8.5_arm32-Android12.apk
 # 纯 Java、无 native 库，arm32(armeabi-v7a)/arm64/x86 电视通吃。
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -72,7 +72,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=TV SSH, OU=OpenSource, O=TVSSH, C=CN" >/dev/null
   echo "已生成签名 keystore: $KEYSTORE（请妥善保管，更新安装需要同一签名）"
 fi
-OUT="dist/TVSSH_v1.8.4_arm32-Android12.apk"
+OUT="dist/TVSSH_v1.8.5_arm32-Android12.apk"
 "$BUILD_TOOLS/apksigner" sign \
   --ks "$KEYSTORE" --ks-pass "pass:$KS_PASS" --key-pass "pass:$KS_PASS" \
   --out "$OUT" build/app-aligned.apk
