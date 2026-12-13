@@ -212,6 +212,7 @@ public class TerminalActivity extends Activity implements LanRemote.TerminalBrid
         terminalView.setBackgroundColor(0xFF000000);
         terminalView.setGravity(Gravity.TOP | Gravity.START);
         terminalView.setLineSpacing(0, 1.0f);
+        terminalView.setHorizontallyScrolling(true); // 字号独立，长行不软换行
         terminalView.setPadding(Ui.dp(this, 3), Ui.dp(this, 2), Ui.dp(this, 3), Ui.dp(this, 2));
         terminalView.setText("[电视 SSH] 终端就绪，正在连接 "
                 + host.user + "@" + host.host + ":" + host.port + " …\n");
