@@ -166,6 +166,16 @@ body{margin:0;background:#000;color:#fff;overflow:hidden;
     <button class="panelBtn" id="tKeyboard">聚焦键盘</button>
     <button class="panelBtn" id="tFontPlus">字号 ＋</button>
     <button class="panelBtn" id="tFontMinus">字号 －</button>
+    <div style="padding:10px 14px;color:#ccc;font-size:14px">
+      自定义字号 <span id="fontSizeVal">14</span>
+      <input type="range" id="fontRange" min="4" max="30" step="1"
+        style="width:100%;accent-color:#3482FF">
+      <div style="display:flex;gap:8px;align-items:center">
+        <input type="number" id="fontInput" min="4" max="30" step="1"
+          style="flex:1;background:#1c1c1e;color:#fff;border:1px solid #333;border-radius:12px;padding:10px;font-size:16px">
+        <button class="panelBtn" id="fontApply" style="flex:0 0 auto">应用</button>
+      </div>
+    </div>
     <button class="panelBtn" id="tExtraKeys">显示 / 隐藏额外按键栏</button>
     <button class="panelBtn" id="tWatermark">显示 / 隐藏水印提示</button>
     <button class="panelBtn" id="tToggle">断开 / 重新连接</button>
@@ -337,12 +347,25 @@ $("hostForm").addEventListener("submit", function(e){
 });
 
 /* ---------- 工具箱 ---------- */
-function changeTermFont(delta){
-  termFontSize = Math.max(6, Math.min(30, termFontSize + delta));
-  toast("字号 " + termFontSize);
+function setTermFont(size){
+  termFontSize = Math.max(4, Math.min(30, Math.round(size) || 14));
   localStorage.setItem("tvsshTermFont", String(termFontSize));
   if(term){ term.options.fontSize = termFontSize; fitTerm(); }
+  var v=$("fontSizeVal"), r=$("fontRange"), i=$("fontInput");
+  if(v) v.textContent = termFontSize;
+  if(r) r.value = termFontSize;
+  if(i) i.value = termFontSize;
 }
+function changeTermFont(delta){
+  setTermFont(termFontSize + delta);
+  toast("字号 " + termFontSize);
+}
+$("fontRange").addEventListener("input", function(){ setTermFont(parseInt(this.value,10)); });
+$("fontApply").onclick = function(){
+  setTermFont(parseInt($("fontInput").value,10));
+  toast("字号 " + termFontSize);
+};
+setTermFont(termFontSize);
 $("tSessions").onclick = function(){ openPanel("drawer"); };
 $("tAdd").onclick = function(){
   openPanel("drawer");
