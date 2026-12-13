@@ -174,8 +174,25 @@ final class Settings {
             }
         });
 
+        android.widget.Button trustedBtn = Ui.button(activity,
+                "信任设备（" + LanRemote.trustedCount() + "）· 查看 / 取消信任");
+        trustedBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                LanRemote.showTrustedDialog(activity);
+            }
+        });
+        box.addView(trustedBtn, Ui.lpMargins(activity,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 0, 28, 0, 0));
+        box.addView(Ui.text(activity,
+                "首次连接时选「允许并信任」的手机，以后连接不再需要电视确认；"
+                        + "取消信任后该手机下次连接需重新确认。",
+                14, Ui.MUTED, false),
+                Ui.lpMargins(activity, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT, 0, 8, 0, 0));
+
         Ui.showBlur(new AlertDialog.Builder(activity)
-                .setTitle("显示设置")
+                .setTitle("设置")
                 .setView(scroll)
                 .setPositiveButton("完成", null)
                 );

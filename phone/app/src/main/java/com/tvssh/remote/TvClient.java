@@ -171,11 +171,23 @@ final class TvClient {
     }
 
     /** 向电视发起配对，阻塞等待电视遥控器确认（最长约 35 秒）。子线程调用。 */
-    static PairResult pair(Tv tv) {
+    /** 本机设备 ID（信任设备识别用，首次生成后持久保存）。 */
+    static String deviceId(Context c) {
+        SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String id = p.getString("device_id", "");
+        if (id.isEmpty()) {
+            id = java.util.UUID.randomUUID().toString();
+            p.edit().putString("device_id", id).apply();
+        }
+        return id;
+    }
+
+    static PairResult pair(Context context, Tv tv) {
         PairResult result = new PairResult();
         try {
             String device = Build.MANUFACTURER + " " + Build.MODEL;
-            String body = "device=" + URLEncoder.encode(device, "UTF-8");
+            String body = "device=" + URLEncoder.encode(device, "UTF-8")
+                    + "&deviceId=" + URLEncoder.encode(deviceId(context), "UTF-8");
             HttpURLConnection conn = (HttpURLConnection) new URL(
                     tv.baseUrl() + "/api/pair/request").openConnection();
             conn.setRequestMethod("POST");

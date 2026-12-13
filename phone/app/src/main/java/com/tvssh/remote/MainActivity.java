@@ -301,7 +301,7 @@ public class MainActivity extends Activity {
         setStatus("正在配对 " + tv.summary() + "，请在电视上用遥控器点「允许」…");
         new Thread(new Runnable() {
             @Override public void run() {
-                final TvClient.PairResult result = TvClient.pair(tv);
+                final TvClient.PairResult result = TvClient.pair(MainActivity.this, tv);
                 runOnUiThread(new Runnable() {
                     @Override public void run() {
                         if (result.tv != null) {

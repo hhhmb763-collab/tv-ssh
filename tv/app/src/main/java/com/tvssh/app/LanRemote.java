@@ -299,6 +299,121 @@ final class LanRemote {
         return "http://" + ip + ":" + port + "/?t=" + token;
     }
 
+
+    // ------------------------------------------------------------------ 信任设备
+    static final class TrustedDevice {
+        String id = "", name = "", token = "", ip = "";
+        long time = 0;
+    }
+
+    private static synchronized java.util.List<TrustedDevice> loadTrusted() {
+        java.util.List<TrustedDevice> out = new ArrayList<TrustedDevice>();
+        try {
+            String raw = appContext.getSharedPreferences("tvssh", Context.MODE_PRIVATE)
+                    .getString("trusted_json", "[]");
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.getJSONObject(i);
+                TrustedDevice d = new TrustedDevice();
+                d.id = o.optString("id", "");
+                d.name = o.optString("name", "");
+                d.token = o.optString("token", "");
+                d.ip = o.optString("ip", "");
+                d.time = o.optLong("time", 0);
+                if (!d.id.isEmpty() && !d.token.isEmpty()) out.add(d);
+            }
+        } catch (Exception ignored) {}
+        return out;
+    }
+
+    private static synchronized void saveTrusted(java.util.List<TrustedDevice> list) {
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            for (TrustedDevice d : list) {
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("id", d.id); o.put("name", d.name);
+                o.put("token", d.token); o.put("ip", d.ip); o.put("time", d.time);
+                arr.put(o);
+            }
+            appContext.getSharedPreferences("tvssh", Context.MODE_PRIVATE).edit()
+                    .putString("trusted_json", arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    static int trustedCount() {
+        return appContext == null ? 0 : loadTrusted().size();
+    }
+
+    private static TrustedDevice findTrusted(String deviceId) {
+        if (deviceId == null || deviceId.isEmpty()) return null;
+        for (TrustedDevice d : loadTrusted()) {
+            if (d.id.equals(deviceId)) return d;
+        }
+        return null;
+    }
+
+    private static boolean isValidToken(String t) {
+        if (t == null || t.isEmpty()) return false;
+        if (!token.isEmpty() && token.equals(t)) return true;
+        for (TrustedDevice d : loadTrusted()) {
+            if (d.token.equals(t)) return true;
+        }
+        return false;
+    }
+
+    /** 信任设备管理弹窗：查看列表、取消信任（立即失效该设备令牌）。 */
+    static void showTrustedDialog(final Activity activity) {
+        start(activity);
+        final java.util.List<TrustedDevice> list = loadTrusted();
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(Ui.dp(activity, 32), Ui.dp(activity, 16),
+                Ui.dp(activity, 32), Ui.dp(activity, 16));
+        if (list.isEmpty()) {
+            box.addView(Ui.text(activity,
+                    "暂无信任设备。\n手机首次连接时在电视上选「允许并信任」，"
+                            + "之后该手机连接不再需要确认。",
+                    17, Ui.MUTED, false));
+        }
+        final AlertDialog[] ref = new AlertDialog[1];
+        for (final TrustedDevice d : list) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            String when = d.time > 0 ? new java.text.SimpleDateFormat("MM-dd HH:mm",
+                    java.util.Locale.CHINA).format(new java.util.Date(d.time)) : "";
+            TextView label = Ui.text(activity,
+                    (d.name.isEmpty() ? "手机" : d.name)
+                            + (d.ip.isEmpty() ? "" : " · " + d.ip)
+                            + (when.isEmpty() ? "" : " · " + when),
+                    18, Ui.TEXT, false);
+            row.addView(label, new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            android.widget.Button revoke = Ui.outlinedButton(activity, "取消信任");
+            revoke.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    java.util.List<TrustedDevice> cur = loadTrusted();
+                    for (int i = cur.size() - 1; i >= 0; i--) {
+                        if (cur.get(i).id.equals(d.id)) cur.remove(i);
+                    }
+                    saveTrusted(cur);
+                    if (ref[0] != null) ref[0].dismiss();
+                    showTrustedDialog(activity);
+                }
+            });
+            row.addView(revoke);
+            box.addView(row, Ui.lpMargins(activity,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0, 10, 0, 0));
+        }
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+        scroll.addView(box);
+        ref[0] = Ui.showBlur(new AlertDialog.Builder(activity)
+                .setTitle("信任设备（" + list.size() + "）")
+                .setView(scroll)
+                .setPositiveButton("关闭", null));
+    }
+
     // ------------------------------------------------------------------ 二维码弹窗
     static void showQrDialog(final Activity activity) {
         start(activity);
@@ -430,7 +545,7 @@ final class LanRemote {
 
             String reqToken = params.get("t");
             if (reqToken == null) reqToken = headers.get("x-tvssh-token");
-            if (token.isEmpty() || !token.equals(reqToken)) {
+            if (!isValidToken(reqToken)) {
                 respond(out, 403, "text/plain; charset=utf-8",
                         "链接已失效，请在电视上重新扫码。".getBytes(StandardCharsets.UTF_8));
                 socket.close();
@@ -438,7 +553,7 @@ final class LanRemote {
             }
 
             if ("GET".equals(method) && "/".equals(path)) {
-                String html = readAssetText("remote.html").replace("__TOKEN__", token);
+                String html = readAssetText("remote.html").replace("__TOKEN__", reqToken);
                 respond(out, 200, "text/html; charset=utf-8",
                         html.getBytes(StandardCharsets.UTF_8));
             } else if ("GET".equals(method) && "/font.ttf".equals(path)) {
@@ -575,6 +690,29 @@ final class LanRemote {
      */
     private static void handlePairRequest(OutputStream out, Map<String, String> params,
                                           Socket socket) throws Exception {
+        final String deviceId = trim(params.get("deviceId"));
+        final String device = trim(params.get("device")).isEmpty()
+                ? "手机" : trim(params.get("device"));
+        final String fromIp = socket.getInetAddress() == null ? ""
+                : socket.getInetAddress().getHostAddress();
+
+        // 已信任设备：直接下发其专属令牌，不再弹窗确认
+        TrustedDevice trusted = findTrusted(deviceId);
+        if (trusted != null) {
+            java.util.List<TrustedDevice> list = loadTrusted();
+            for (TrustedDevice d : list) {
+                if (d.id.equals(deviceId)) {
+                    d.ip = fromIp;
+                    d.name = device;
+                    d.time = System.currentTimeMillis();
+                    trusted = d;
+                }
+            }
+            saveTrusted(list);
+            respondPairOk(out, trusted.token, true);
+            return;
+        }
+
         final Activity activity = foregroundActivity;
         if (activity == null || activity.isFinishing()) {
             respondJson(out, 409, false, "电视不在前台，请先打开电视 SSH 再配对");
@@ -585,29 +723,32 @@ final class LanRemote {
             return;
         }
         try {
-            final String device = trim(params.get("device")).isEmpty()
-                    ? "手机" : trim(params.get("device"));
-            final String fromIp = socket.getInetAddress() == null ? ""
-                    : socket.getInetAddress().getHostAddress();
             final CountDownLatch latch = new CountDownLatch(1);
-            final boolean[] allowed = new boolean[]{false};
+            final int[] mode = new int[]{0}; // 0=拒绝 1=仅本次 2=允许并信任
             final AlertDialog[] dialogRef = new AlertDialog[1];
             activity.runOnUiThread(new Runnable() {
                 @Override public void run() {
                     dialogRef[0] = Ui.showBlur(new AlertDialog.Builder(activity)
                             .setTitle("手机请求连接")
                             .setMessage(device + "（" + fromIp + "）请求遥控这台电视。\n\n"
-                                    + "允许后该手机可查看终端、发送命令、添加主机。"
+                                    + "「允许并信任」后，该手机以后连接不再需要确认；"
+                                    + "可在首页「设置 → 信任设备」里取消信任。\n"
                                     + "不是你自己的手机就选拒绝。")
-                            .setPositiveButton("允许", new DialogInterface.OnClickListener() {
+                            .setPositiveButton("允许并信任", new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface d, int w) {
-                                    allowed[0] = true;
+                                    mode[0] = 2;
+                                    latch.countDown();
+                                }
+                            })
+                            .setNeutralButton("仅本次允许", new DialogInterface.OnClickListener() {
+                                @Override public void onClick(DialogInterface d, int w) {
+                                    mode[0] = 1;
                                     latch.countDown();
                                 }
                             })
                             .setNegativeButton("拒绝", new DialogInterface.OnClickListener() {
                                 @Override public void onClick(DialogInterface d, int w) {
-                                    allowed[0] = false;
+                                    mode[0] = 0;
                                     latch.countDown();
                                 }
                             })
@@ -623,23 +764,45 @@ final class LanRemote {
                     }
                 });
             }
-            if (!answered || !allowed[0]) {
+            if (!answered || mode[0] == 0) {
                 respondJson(out, 403, false,
                         answered ? "电视已拒绝配对" : "电视确认超时，请重试");
                 return;
             }
-            String ip = lanIp();
-            String body = "{\"ok\":true"
-                    + ",\"id\":" + json(tvId())
-                    + ",\"name\":" + json(tvName())
-                    + ",\"ip\":" + json(ip == null ? "" : ip)
-                    + ",\"httpPort\":" + port
-                    + ",\"token\":" + json(token) + "}";
-            respond(out, 200, "application/json; charset=utf-8",
-                    body.getBytes(StandardCharsets.UTF_8));
+            if (mode[0] == 2 && !deviceId.isEmpty()) {
+                TrustedDevice d = new TrustedDevice();
+                d.id = deviceId;
+                d.name = device;
+                d.token = newToken() + newToken();
+                d.ip = fromIp;
+                d.time = System.currentTimeMillis();
+                java.util.List<TrustedDevice> list = loadTrusted();
+                for (int i = list.size() - 1; i >= 0; i--) {
+                    if (list.get(i).id.equals(deviceId)) list.remove(i);
+                }
+                list.add(d);
+                saveTrusted(list);
+                respondPairOk(out, d.token, true);
+            } else {
+                respondPairOk(out, token, false);
+            }
         } finally {
             pairPending.set(false);
         }
+    }
+
+    private static void respondPairOk(OutputStream out, String issueToken,
+                                      boolean trusted) throws Exception {
+        String ip = lanIp();
+        String body = "{\"ok\":true"
+                + ",\"id\":" + json(tvId())
+                + ",\"name\":" + json(tvName())
+                + ",\"ip\":" + json(ip == null ? "" : ip)
+                + ",\"httpPort\":" + port
+                + ",\"trusted\":" + trusted
+                + ",\"token\":" + json(issueToken) + "}";
+        respond(out, 200, "application/json; charset=utf-8",
+                body.getBytes(StandardCharsets.UTF_8));
     }
 
     private static String addHost(Map<String, String> p) {
