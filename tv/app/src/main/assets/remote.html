@@ -18,7 +18,7 @@ html,body{height:100%}
 body{margin:0;background:#000;color:#fff;overflow:hidden;
   font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
 #app{display:flex;flex-direction:column;height:100dvh;width:100vw;background:#000}
-#termWrap{flex:1;min-height:0;position:relative;background:#000;padding:0 3px}
+#termWrap{flex:1;min-height:0;position:relative;background:#000;padding:0 3px;overflow-x:auto;overflow-y:hidden}
 #term{height:100%}
 #term .xterm-viewport{background:#000!important}
 
@@ -573,7 +573,10 @@ function poll(){
       var prevMode = mode;
       mode = s.mode;
       hosts = s.hosts || [];
-      if(s.ptyCols && !window.lastSentCols) window.lastSentCols = s.ptyCols;
+      if(s.ptyCols && s.ptyCols !== term.cols){
+        term.resize(s.ptyCols, term.rows);
+      }
+      if(s.ptyCols) window.lastSentCols = s.ptyCols;
       $("statusLine").textContent = s.status || "";
       $("toolStatus").textContent = s.status || "";
       initTerm();
